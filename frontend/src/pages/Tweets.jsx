@@ -1,12 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-    FiHome,
-    FiHash,
-    FiBell,
-    FiMail,
     FiBookmark,
-    FiUser,
     FiFeather,
     FiSearch,
     FiImage,
@@ -64,8 +59,7 @@ export default function Tweets() {
     const toast = useToast();
     const navigate = useNavigate();
 
-    const [navTab, setNavTab] = useState('home'); // 'home' | 'explore' | 'bookmarks' | 'mine'
-    const [feedTab, setFeedTab] = useState('all'); // 'all' (For you) | 'circle' (Following)
+    const [activeTab, setActiveTab] = useState('for_you'); // 'for_you' | 'following' | 'bookmarks' | 'mine'
     const [posts, setPosts] = useState([]);
     const [savedPosts, setSavedPosts] = useState([]);
     const [suggestions, setSuggestions] = useState([]);
@@ -80,7 +74,6 @@ export default function Tweets() {
     const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState('');
     const [posting, setPosting] = useState(false);
-    const composerRef = useRef(null);
     const fileRef = useRef(null);
 
     // Drawers / Modals
@@ -93,13 +86,13 @@ export default function Tweets() {
         try {
             const params = new URLSearchParams({
                 category: 'Blogs',
-                sort: navTab === 'explore' ? 'popular' : 'recent',
-                scope: navTab === 'home' && feedTab === 'circle' ? 'circle' : 'all',
+                sort: 'recent',
+                scope: activeTab === 'following' ? 'circle' : 'all',
                 limit: '50'
             });
             const [feedData, savedData] = await Promise.all([
                 apiFetch(`/posts?${params.toString()}`),
-                navTab === 'bookmarks' ? apiFetch('/history/saved').catch(() => []) : Promise.resolve(null)
+                activeTab === 'bookmarks' ? apiFetch('/history/saved').catch(() => []) : Promise.resolve(null)
             ]);
             setPosts(Array.isArray(feedData) ? feedData : []);
             if (Array.isArray(savedData)) {
@@ -110,7 +103,7 @@ export default function Tweets() {
         } finally {
             setLoading(false);
         }
-    }, [navTab, feedTab]);
+    }, [activeTab]);
 
     useEffect(() => { loadTimeline(); }, [loadTimeline]);
 
@@ -147,9 +140,9 @@ export default function Tweets() {
     }, [posts]);
 
     const displayedPosts = useMemo(() => {
-        let base = navTab === 'bookmarks'
+        let base = activeTab === 'bookmarks'
             ? savedPosts
-            : navTab === 'mine'
+            : activeTab === 'mine'
                 ? posts.filter((p) => p.userId === user?.id || p.User?.id === user?.id)
                 : posts;
 
@@ -162,7 +155,7 @@ export default function Tweets() {
             );
         }
         return base;
-    }, [navTab, posts, savedPosts, user?.id, searchQuery]);
+    }, [activeTab, posts, savedPosts, user?.id, searchQuery]);
 
     const handleSubmitPost = async (e) => {
         e.preventDefault();
@@ -201,135 +194,37 @@ export default function Tweets() {
         setSavedPosts((prev) => prev.filter((p) => p.id !== postId));
     };
 
-    const leftItems = [
-        { key: 'home', label: 'Home', icon: FiHome, action: () => { setNavTab('home'); setSearchQuery(''); } },
-        { key: 'explore', label: 'Explore', icon: FiHash, action: () => setNavTab('explore') },
-        { key: 'notifications', label: 'Notifications', icon: FiBell, action: () => navigate('/notifications') },
-        { key: 'messages', label: 'Messages', icon: FiMail, action: () => navigate('/messages') },
-        { key: 'bookmarks', label: 'Bookmarks', icon: FiBookmark, action: () => setNavTab('bookmarks') },
-        { key: 'mine', label: 'Profile', icon: FiUser, action: () => setNavTab('mine') }
+    const timelineTabs = [
+        { key: 'for_you', label: 'For you' },
+        { key: 'following', label: 'Following' },
+        { key: 'bookmarks', label: 'Bookmarks' },
+        { key: 'mine', label: 'My Tweets' }
     ];
 
     return (
         <div className="min-h-[calc(100vh-88px)] w-full bg-surface dark:bg-[#000000] text-ink dark:text-[#e7e9ea]">
-            <div className="max-w-[1260px] mx-auto flex justify-center gap-0 lg:gap-6 px-0 sm:px-3">
-                {/* LEFT COLUMN: Iconic X Navigation Rail */}
-                <aside className="hidden sm:flex flex-col justify-between sticky top-[88px] h-[calc(100vh-96px)] w-16 lg:w-[232px] py-4 px-2 shrink-0">
-                    <div className="space-y-2">
-                        <div className="flex items-center gap-3 px-3 pb-3">
-                            <span className="w-10 h-10 rounded-full bg-ink dark:bg-white text-canvas dark:text-black flex items-center justify-center shrink-0">
-                                <FiFeather className="w-5 h-5" />
-                            </span>
-                            <span className="hidden lg:inline font-display font-black text-xl tracking-tight">Pulse X</span>
-                        </div>
-
-                        <nav className="space-y-1">
-                            {leftItems.map((item) => {
-                                const Icon = item.icon;
-                                const active = navTab === item.key;
-                                return (
-                                    <button
-                                        key={item.key}
-                                        type="button"
-                                        onClick={item.action}
-                                        title={item.label}
-                                        className={`w-full flex items-center justify-center lg:justify-start gap-4 px-3 py-2.5 rounded-full text-[17px] transition hover:bg-subtle dark:hover:bg-white/10 ${
-                                            active ? 'font-extrabold text-ink dark:text-white' : 'font-medium text-ink/85 dark:text-[#e7e9ea]'
-                                        }`}
-                                    >
-                                        <Icon className={`w-6 h-6 shrink-0 ${active ? 'stroke-[2.6]' : ''}`} />
-                                        <span className="hidden lg:inline">{item.label}</span>
-                                    </button>
-                                );
-                            })}
-                        </nav>
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setNavTab('home');
-                                setTimeout(() => composerRef.current?.focus(), 60);
-                            }}
-                            className="mt-4 w-full h-12 rounded-full bg-[#1d9bf0] hover:bg-[#1a8cd8] text-white font-extrabold text-[15px] flex items-center justify-center gap-2 shadow-sm transition"
-                        >
-                            <FiFeather className="w-5 h-5 lg:hidden" />
-                            <span className="hidden lg:inline">Post</span>
-                        </button>
-                    </div>
-
-                    <Link
-                        to="/profile"
-                        className="flex items-center justify-center lg:justify-start gap-3 p-2.5 rounded-full hover:bg-subtle dark:hover:bg-white/10 transition"
-                    >
-                        <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="sm" className="rounded-full shrink-0" />
-                        <div className="hidden lg:block min-w-0">
-                            <p className="text-sm font-bold truncate">{user?.fullname || user?.username}</p>
-                            <p className="text-xs text-muted dark:text-[#71767b] truncate">@{user?.username}</p>
-                        </div>
-                    </Link>
-                </aside>
-
+            <div className="max-w-[1060px] mx-auto flex justify-center gap-0 lg:gap-7 px-0 sm:px-4">
                 {/* CENTER COLUMN: Authentic Hairline-Bordered X Timeline */}
-                <section className="w-full max-w-[600px] min-h-[calc(100vh-88px)] border-x border-line dark:border-[#2f3336] bg-surface dark:bg-[#000000] pb-28 md:pb-16">
+                <section className="w-full max-w-[650px] min-h-[calc(100vh-88px)] border-x border-line dark:border-[#2f3336] bg-surface dark:bg-[#000000] pb-28 md:pb-16">
                     {/* Sticky Top Tabs */}
                     <div className="sticky top-[80px] z-20 backdrop-blur-md bg-surface/85 dark:bg-[#000000]/80 border-b border-line dark:border-[#2f3336]">
-                        {navTab === 'home' ? (
-                            <div className="grid grid-cols-2">
-                                {[
-                                    ['all', 'For you'],
-                                    ['circle', 'Following']
-                                ].map(([val, label]) => {
-                                    const active = feedTab === val;
-                                    return (
-                                        <button
-                                            key={val}
-                                            type="button"
-                                            onClick={() => setFeedTab(val)}
-                                            className="relative py-3.5 text-sm hover:bg-subtle/60 dark:hover:bg-white/5 transition"
-                                        >
-                                            <span className={active ? 'font-extrabold text-ink dark:text-white' : 'font-medium text-muted dark:text-[#71767b]'}>
-                                                {label}
-                                            </span>
-                                            {active && (
-                                                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-16 h-1 rounded-full bg-[#1d9bf0]" />
-                                            )}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <div className="px-4 py-3 flex items-center justify-between gap-3">
-                                <div>
-                                    <h1 className="font-display text-lg font-extrabold leading-tight">
-                                        {navTab === 'bookmarks' ? 'Bookmarks' : navTab === 'explore' ? 'Explore Tweets & Blogs' : 'Your Posts'}
-                                    </h1>
-                                    <p className="text-xs text-muted dark:text-[#71767b]">
-                                        {displayedPosts.length} item{displayedPosts.length === 1 ? '' : 's'}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => { setNavTab('home'); setSearchQuery(''); }}
-                                    className="px-3 py-1.5 rounded-full text-xs font-bold border border-line dark:border-[#2f3336] hover:bg-subtle dark:hover:bg-white/10"
-                                >
-                                    Back to Home
-                                </button>
-                            </div>
-                        )}
-
-                        {/* Mobile Quick Nav Strip */}
-                        <div className="sm:hidden flex items-center justify-around border-t border-line dark:border-[#2f3336] py-1.5 text-muted">
-                            {leftItems.slice(0, 5).map((item) => {
-                                const Icon = item.icon;
+                        <div className="grid grid-cols-4">
+                            {timelineTabs.map((tab) => {
+                                const active = activeTab === tab.key;
                                 return (
                                     <button
-                                        key={item.key}
+                                        key={tab.key}
                                         type="button"
-                                        onClick={item.action}
-                                        aria-label={item.label}
-                                        className={`p-2 rounded-full ${navTab === item.key ? 'text-[#1d9bf0]' : ''}`}
+                                        onClick={() => setActiveTab(tab.key)}
+                                        className="relative py-3.5 text-xs sm:text-sm hover:bg-subtle/60 dark:hover:bg-white/5 transition"
                                     >
-                                        <Icon className="w-5 h-5" />
+                                        <span className={`inline-flex items-center gap-1.5 ${active ? 'font-extrabold text-ink dark:text-white' : 'font-medium text-muted dark:text-[#71767b]'}`}>
+                                            {tab.key === 'bookmarks' && <FiBookmark className="w-3.5 h-3.5 hidden sm:inline" />}
+                                            {tab.label}
+                                        </span>
+                                        {active && (
+                                            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 rounded-full bg-[#1d9bf0]" />
+                                        )}
                                     </button>
                                 );
                             })}
@@ -339,7 +234,7 @@ export default function Tweets() {
                     {/* Active Search / Hashtag Filter Banner */}
                     {searchQuery.trim() && (
                         <div className="px-4 py-2.5 bg-[#1d9bf0]/10 border-b border-line dark:border-[#2f3336] flex items-center justify-between gap-2 text-xs font-bold text-[#1d9bf0]">
-                            <span>Filtering timeline by &ldquo;{searchQuery}&rdquo;</span>
+                            <span>Filtering tweets by &ldquo;{searchQuery}&rdquo;</span>
                             <button
                                 type="button"
                                 onClick={() => setSearchQuery('')}
@@ -351,7 +246,7 @@ export default function Tweets() {
                     )}
 
                     {/* Inline X Composer ("What is happening?!") */}
-                    {navTab === 'home' && (
+                    {(activeTab === 'for_you' || activeTab === 'following') && (
                         <form
                             onSubmit={handleSubmitPost}
                             className="px-4 py-3.5 border-b border-line dark:border-[#2f3336] flex gap-3"
@@ -364,11 +259,10 @@ export default function Tweets() {
                             />
                             <div className="flex-1 min-w-0 space-y-2.5">
                                 <textarea
-                                    ref={composerRef}
                                     rows={Math.min(8, Math.max(2, draft.split('\n').length))}
                                     value={draft}
                                     onChange={(e) => setDraft(e.target.value)}
-                                    placeholder="What is happening?! Use #hashtags or write longer for a Blog."
+                                    placeholder="What is happening?!"
                                     className="w-full bg-transparent text-[19px] leading-snug text-ink dark:text-[#e7e9ea] placeholder:text-muted dark:placeholder:text-[#71767b] outline-none resize-none"
                                 />
 
@@ -441,13 +335,13 @@ export default function Tweets() {
                         <div className="p-6">
                             <EmptyState
                                 icon={<FiFeather />}
-                                title={navTab === 'bookmarks' ? 'No bookmarked posts yet' : 'Nothing on this timeline yet'}
+                                title={activeTab === 'bookmarks' ? 'No bookmarked tweets yet' : 'No tweets yet'}
                                 description={
-                                    navTab === 'bookmarks'
-                                        ? 'Tap the bookmark icon on any tweet or blog to save it for later.'
-                                        : feedTab === 'circle'
+                                    activeTab === 'bookmarks'
+                                        ? 'Tap the bookmark icon on any tweet to save it for later.'
+                                        : activeTab === 'following'
                                             ? 'Follow more creators or switch back to For you.'
-                                            : 'Share the first thought or try clearing your search.'
+                                            : 'Share the first tweet or try clearing your search.'
                                 }
                             />
                         </div>
