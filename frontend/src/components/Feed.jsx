@@ -431,10 +431,10 @@ export default function Feed() {
                         <section className="space-y-4">
                             <SectionHeading
                                 badge={<><FiBookOpen className="w-3 h-3" /> Tweets & Blogs</>}
-                                badgeClass="bg-plum-soft text-plum"
+                                badgeClass="bg-[#1d9bf0]/15 text-[#1d9bf0]"
                                 title="Tweets & Open Takes"
-                                actionLabel="All tweets & blogs"
-                                onAction={() => setActiveTab('Blogs')}
+                                actionLabel="Open X Timeline"
+                                onAction={() => navigate('/tweets')}
                             />
                             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
                                 {blogPosts.slice(0, 6).map((post) => (
@@ -475,6 +475,19 @@ export default function Feed() {
                                 </div>
                             );
                         })}
+                    </div>
+                </div>
+            ) : activeTab === 'Blogs' ? (
+                <div className="max-w-2xl mx-auto space-y-4">
+                    <div className="flex justify-end">
+                        <Button variant="outline" size="sm" onClick={() => navigate('/tweets')}>
+                            <FiBookOpen className="w-4 h-4 text-[#1d9bf0]" /> Open Full X Timeline
+                        </Button>
+                    </div>
+                    <div className="space-y-4">
+                        {posts.map((post) => (
+                            <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
+                        ))}
                     </div>
                 </div>
             ) : (

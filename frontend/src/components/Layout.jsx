@@ -6,6 +6,7 @@ import {
     FiFilm,
     FiRadio,
     FiMusic,
+    FiFeather,
     FiMessageSquare,
     FiBell,
     FiPlus,
@@ -34,6 +35,7 @@ const DOCK_ITEMS = [
     { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal-fill text-white shadow-sm' },
     { to: '/reels', label: 'Reels', icon: FiFilm, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
     { to: '/music', label: 'Music', icon: FiMusic, activeClass: 'bg-[#1db954] text-black shadow-sm' },
+    { to: '/tweets', label: 'Tweets', icon: FiFeather, activeClass: 'bg-[#1d9bf0] text-white shadow-sm' },
     { to: '/parties', label: 'Parties', icon: FiRadio, activeClass: 'bg-accent-fill text-white shadow-sm' },
     { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-teal-fill text-white shadow-sm' },
     { to: '/ai', label: 'AI Lab', icon: FiCpu, activeClass: 'bg-plum-fill text-white shadow-sm' },
@@ -55,6 +57,7 @@ export default function Layout({ children }) {
 
     const isFullBleed = location.pathname.startsWith('/messages');
     const isMusicWorkspace = location.pathname === '/music';
+    const isTweetsWorkspace = location.pathname === '/tweets';
     const hasPlayer = Boolean(music?.currentTrack);
     const getBadge = (key) => (key === 'messages' ? unreadMessages : 0);
 
@@ -93,7 +96,7 @@ export default function Layout({ children }) {
                                     to={item.to}
                                     end={item.exact}
                                     className={({ isActive }) =>
-                                        `relative inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-2 rounded-xl text-xs lg:text-sm font-bold transition-all ${
+                                        `relative inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold transition-all ${
                                             isActive
                                                 ? item.activeClass
                                                 : 'text-muted hover:text-ink hover:bg-surface/70'
@@ -101,7 +104,7 @@ export default function Layout({ children }) {
                                     }
                                 >
                                     <Icon className="w-4 h-4 shrink-0" />
-                                    <span className="hidden lg:inline">{item.label}</span>
+                                    <span className="hidden xl:inline">{item.label}</span>
                                     {badge > 0 && (
                                         <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-plum-fill text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
                                             {badge > 9 ? '9+' : badge}
@@ -182,6 +185,9 @@ export default function Layout({ children }) {
                                         <Link to="/parties" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiRadio className="w-4 h-4 text-accent" /> Watch &amp; Listen Parties
                                         </Link>
+                                        <Link to="/tweets" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
+                                            <FiFeather className="w-4 h-4 text-[#1d9bf0]" /> Tweets &amp; Blogs
+                                        </Link>
                                         <Link to="/history" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiClock className="w-4 h-4 text-teal" /> Activity Vault
                                         </Link>
@@ -205,7 +211,7 @@ export default function Layout({ children }) {
 
             {/* Main Open Bento Canvas */}
             <main className={`flex-1 min-w-0 ${
-                isMusicWorkspace
+                isMusicWorkspace || isTweetsWorkspace
                     ? 'pb-0'
                     : isFullBleed
                         ? `${hasPlayer ? 'pb-40 md:pb-24' : 'pb-20 md:pb-4'} px-2 sm:px-6`

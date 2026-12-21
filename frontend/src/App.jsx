@@ -23,6 +23,7 @@ const FullView = lazy(() => import('./pages/FullView'));
 const Parties = lazy(() => import('./pages/Parties'));
 const PartyRoom = lazy(() => import('./pages/PartyRoom'));
 const Music = lazy(() => import('./pages/Music'));
+const Tweets = lazy(() => import('./pages/Tweets'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Create = lazy(() => import('./pages/Create'));
@@ -72,6 +73,7 @@ export default function App() {
                                             <Route path="/explore" element={<ProtectedLayout><Explore /></ProtectedLayout>} />
                                             <Route path="/reels" element={<ProtectedRoute><FullView mode="reels" /></ProtectedRoute>} />
                                             <Route path="/music" element={<ProtectedLayout><Music /></ProtectedLayout>} />
+                                            <Route path="/tweets" element={<ProtectedLayout><Tweets /></ProtectedLayout>} />
                                             <Route path="/parties" element={<ProtectedLayout><Parties /></ProtectedLayout>} />
                                             <Route path="/parties/:code" element={<ProtectedLayout><PartyRoom /></ProtectedLayout>} />
                                             <Route path="/post/:postId" element={<ProtectedRoute><FullView mode="single" /></ProtectedRoute>} />
