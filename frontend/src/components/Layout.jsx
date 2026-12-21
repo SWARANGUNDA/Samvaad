@@ -54,6 +54,7 @@ export default function Layout({ children }) {
     const [menuOpen, setMenuOpen] = useState(false);
 
     const isFullBleed = location.pathname.startsWith('/messages');
+    const isMusicWorkspace = location.pathname === '/music';
     const hasPlayer = Boolean(music?.currentTrack);
     const getBadge = (key) => (key === 'messages' ? unreadMessages : 0);
 
@@ -204,9 +205,11 @@ export default function Layout({ children }) {
 
             {/* Main Open Bento Canvas */}
             <main className={`flex-1 min-w-0 ${
-                isFullBleed
-                    ? `${hasPlayer ? 'pb-40 md:pb-24' : 'pb-20 md:pb-4'} px-2 sm:px-6`
-                    : `${hasPlayer ? 'pb-48 md:pb-32' : 'pb-28 md:pb-12'}`
+                isMusicWorkspace
+                    ? 'pb-0'
+                    : isFullBleed
+                        ? `${hasPlayer ? 'pb-40 md:pb-24' : 'pb-20 md:pb-4'} px-2 sm:px-6`
+                        : `${hasPlayer ? 'pb-48 md:pb-32' : 'pb-28 md:pb-12'}`
             }`}>
                 {children}
             </main>

@@ -16,6 +16,8 @@ const SavedPost = require('./SavedPost');
 const ChatbotConversation = require('./ChatbotConversation');
 const PasswordResetToken = require('./PasswordResetToken');
 const PartyRoom = require('./PartyRoom');
+const MusicPlaylist = require('./MusicPlaylist');
+const MusicPlaylistTrack = require('./MusicPlaylistTrack');
 
 // User & Post
 User.hasMany(Post, { foreignKey: 'userId', onDelete: 'CASCADE' });
@@ -108,6 +110,14 @@ PartyRoom.belongsTo(User, { foreignKey: 'hostId', as: 'Host' });
 Post.hasMany(PartyRoom, { foreignKey: 'postId', onDelete: 'SET NULL' });
 PartyRoom.belongsTo(Post, { foreignKey: 'postId' });
 
+// Music Playlists (Spotify-style Libraries)
+User.hasMany(MusicPlaylist, { foreignKey: 'userId', as: 'Playlists', onDelete: 'CASCADE' });
+MusicPlaylist.belongsTo(User, { foreignKey: 'userId', as: 'Owner' });
+MusicPlaylist.hasMany(MusicPlaylistTrack, { foreignKey: 'playlistId', as: 'Entries', onDelete: 'CASCADE' });
+MusicPlaylistTrack.belongsTo(MusicPlaylist, { foreignKey: 'playlistId' });
+MusicPlaylistTrack.belongsTo(Post, { foreignKey: 'postId', as: 'Track' });
+Post.hasMany(MusicPlaylistTrack, { foreignKey: 'postId', as: 'PlaylistEntries', onDelete: 'CASCADE' });
+
 module.exports = {
     sequelize,
     User,
@@ -126,5 +136,7 @@ module.exports = {
     SavedPost,
     ChatbotConversation,
     PasswordResetToken,
-    PartyRoom
+    PartyRoom,
+    MusicPlaylist,
+    MusicPlaylistTrack
 };

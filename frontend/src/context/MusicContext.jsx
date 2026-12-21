@@ -21,6 +21,7 @@ export const MusicProvider = ({ children }) => {
     const audioRef = useRef(null);
     const [queue, setQueue] = useState([]);
     const [currentTrack, setCurrentTrack] = useState(null);
+    const [contextLabel, setContextLabel] = useState('Soundwaves Radio');
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -28,11 +29,17 @@ export const MusicProvider = ({ children }) => {
     const [muted, setMuted] = useState(false);
     const [shuffle, setShuffle] = useState(false);
     const [repeat, setRepeat] = useState('off'); // 'off' | 'all' | 'one'
+    const [rightPanelTab, setRightPanelTab] = useState('now'); // 'now' | 'queue'
+    const [rightPanelOpen, setRightPanelOpen] = useState(true);
 
-    const loadAndPlay = useCallback((track, list = null) => {
+    const loadAndPlay = useCallback((track, list = null, nextContextLabel = null) => {
         if (!track) return;
         const url = getMediaUrl(track.mediaUrl);
         if (!url) return;
+
+        if (nextContextLabel) {
+            setContextLabel(nextContextLabel);
+        }
 
         if (Array.isArray(list) && list.length > 0) {
             setQueue(list);
@@ -176,6 +183,7 @@ export const MusicProvider = ({ children }) => {
         <MusicContext.Provider value={{
             queue,
             currentTrack,
+            contextLabel,
             isPlaying,
             currentTime,
             duration,
@@ -183,6 +191,10 @@ export const MusicProvider = ({ children }) => {
             muted,
             shuffle,
             repeat,
+            rightPanelOpen,
+            rightPanelTab,
+            setRightPanelOpen,
+            setRightPanelTab,
             playTrack: loadAndPlay,
             togglePlay,
             playNext,
