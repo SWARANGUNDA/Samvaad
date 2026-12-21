@@ -64,7 +64,7 @@ export default function Signup() {
 
             <main className="flex-1 flex items-center justify-center p-5">
                 <div className="w-full max-w-4xl grid md:grid-cols-12 rounded-[32px] overflow-hidden border-2 border-line bg-surface pop-shadow">
-                    <div className="hidden md:flex md:col-span-5 bg-gradient-to-br from-teal via-[#009b98] to-plum p-8 text-white flex-col justify-between">
+                    <div className="hidden md:flex md:col-span-5 bg-gradient-to-br from-[#00726f] via-[#0f766e] to-[#6d28d9] p-8 text-white flex-col justify-between">
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/20 text-xs font-extrabold uppercase tracking-wider w-fit">
                             <FiStar className="w-3.5 h-3.5" /> Start creating
                         </span>

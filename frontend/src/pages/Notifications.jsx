@@ -30,10 +30,10 @@ function describeNotification(n) {
 
 function TypeBadge({ type }) {
     const map = {
-        like: { icon: FiHeart, cls: 'bg-rose text-white' },
-        comment: { icon: FiMessageCircle, cls: 'bg-accent text-white' },
-        follow: { icon: FiUserPlus, cls: 'bg-emerald-500 text-white' },
-        follow_request: { icon: FiUserPlus, cls: 'bg-amber-500 text-white' }
+        like: { icon: FiHeart, cls: 'bg-accent-fill text-white' },
+        comment: { icon: FiMessageCircle, cls: 'bg-plum-fill text-white' },
+        follow: { icon: FiUserPlus, cls: 'bg-teal-fill text-white' },
+        follow_request: { icon: FiUserPlus, cls: 'bg-amber-fill text-[#1b1714]' }
     };
     const cfg = map[type] || { icon: FiBell, cls: 'bg-subtle text-ink' };
     const Icon = cfg.icon;

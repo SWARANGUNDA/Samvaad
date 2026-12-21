@@ -134,7 +134,7 @@ export default function ChatList({ selectedChat, onSelectChat, onOpenNewGroup, i
                                             {chat.lastMessage || (isGroup ? `${chat.memberCount || 0} members` : 'Start a conversation')}
                                         </p>
                                         {chat.unreadCount > 0 && (
-                                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-accent text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-accent-fill text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                                                 {chat.unreadCount > 9 ? '9+' : chat.unreadCount}
                                             </span>
                                         )}

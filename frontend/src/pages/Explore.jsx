@@ -19,16 +19,16 @@ import { EmptyState, Spinner } from '../components/ui/Feedback';
 
 const TOPICS = [
     { key: 'For You', label: 'All Vibes', desc: 'Everything trending', icon: FiCompass, style: 'bg-ink text-canvas' },
-    { key: 'Photos', label: 'Visuals', desc: 'Photography & art', icon: FiImage, style: 'bg-accent text-white' },
-    { key: 'Videos', label: 'Cinema', desc: 'Short video reels', icon: FiPlay, style: 'bg-amber text-[#1b1714]' },
-    { key: 'Music', label: 'Soundwaves', desc: 'Audio & vinyl drops', icon: FiMusic, style: 'bg-[#1a1624] text-amber' },
-    { key: 'Blogs', label: 'Essays', desc: 'Notes & stories', icon: FiBookOpen, style: 'bg-plum text-white' }
+    { key: 'Photos', label: 'Visuals', desc: 'Photography & art', icon: FiImage, style: 'bg-accent-fill text-white' },
+    { key: 'Videos', label: 'Cinema', desc: 'Short video reels', icon: FiPlay, style: 'bg-amber-fill text-[#1b1714]' },
+    { key: 'Music', label: 'Soundwaves', desc: 'Audio & vinyl drops', icon: FiMusic, style: 'bg-vinyl text-[#fbbf24]' },
+    { key: 'Blogs', label: 'Essays', desc: 'Notes & stories', icon: FiBookOpen, style: 'bg-plum-fill text-white' }
 ];
 
 const BLOG_COLORS = [
-    'bg-plum text-white',
-    'bg-teal text-white',
-    'bg-gradient-to-br from-amber to-accent text-[#1b1714]'
+    'bg-plum-fill text-white',
+    'bg-teal-fill text-white',
+    'bg-gradient-to-br from-[#fbbf24] to-[#fb923c] text-[#1b1714]'
 ];
 
 export default function Explore() {
@@ -213,7 +213,7 @@ export default function Explore() {
                                     isBlog
                                         ? `${BLOG_COLORS[post.id % BLOG_COLORS.length]} border-transparent p-5 space-y-4`
                                         : isAudio
-                                            ? 'bg-[#1a1624] text-[#faf5eb] border-[#312b45] p-5 space-y-3'
+                                            ? 'bg-vinyl text-[#faf5eb] border-vinyl-border p-5 space-y-3'
                                             : 'bg-surface border-line'
                                 }`}
                             >
@@ -229,8 +229,8 @@ export default function Explore() {
                                 ) : isAudio ? (
                                     <>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-accent via-amber to-plum flex items-center justify-center shrink-0">
-                                                <div className="w-4 h-4 rounded-full bg-[#1a1624]" />
+                                            <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#fbbf24] to-[#7c3aed] flex items-center justify-center shrink-0">
+                                                <div className="w-4 h-4 rounded-full bg-vinyl" />
                                             </div>
                                             <div className="min-w-0">
                                                 <p className="font-display font-bold text-sm truncate">{post.songTitle || 'Audio Drop'}</p>
@@ -246,7 +246,7 @@ export default function Explore() {
                                                 {isVideo ? (
                                                     <>
                                                         <video src={url} muted preload="metadata" className="w-full max-h-80 object-cover" />
-                                                        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-accent text-white text-[10px] font-extrabold uppercase inline-flex items-center gap-1">
+                                                        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-accent-fill text-white text-[10px] font-extrabold uppercase inline-flex items-center gap-1">
                                                             <FiPlay className="w-3 h-3 fill-white" /> Cinema
                                                         </span>
                                                     </>
@@ -263,7 +263,7 @@ export default function Explore() {
                                     </>
                                 )}
 
-                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isBlog || isAudio ? 'pt-2 border-t border-white/15' : 'px-4 py-3 mt-1'}`}>
+                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isBlog || isAudio ? `pt-2 border-t ${BLOG_COLORS[post.id % BLOG_COLORS.length].includes('text-[#1b1714]') && isBlog ? 'border-black/15' : 'border-white/15'}` : 'px-4 py-3 mt-1'}`}>
                                     <span className="inline-flex items-center gap-2 min-w-0">
                                         <Avatar src={post.User?.profilePic} name={post.User?.username} size="xs" />
                                         <span className="truncate">@{post.User?.username}</span>

@@ -22,10 +22,10 @@ import PostDetailModal from '../components/PostDetailModal';
 import { Spinner, EmptyState } from '../components/ui/Feedback';
 
 const BANNERS = [
-    'from-accent via-[#ff8452] to-amber',
-    'from-teal via-[#0fa3a0] to-plum',
-    'from-plum via-[#a855f7] to-accent',
-    'from-[#1f1c2e] via-plum to-teal'
+    'from-[#d93e1b] via-[#ea580c] to-[#f59e0b]',
+    'from-[#00726f] via-[#0f766e] to-[#6d28d9]',
+    'from-[#6d28d9] via-[#9333ea] to-[#d93e1b]',
+    'from-[#1e1829] via-[#5b21b6] to-[#00726f]'
 ];
 
 function ConnectionsModal({ userId, type, onClose }) {
@@ -302,7 +302,7 @@ export default function Profile() {
                                 type="button"
                                 onClick={() => setSelectedPost(post)}
                                 className={`break-inside-avoid w-full rounded-[26px] overflow-hidden border-2 text-left card-shadow transition hover:-translate-y-1 ${
-                                    isBlog ? 'bg-plum text-white border-transparent p-5' : isAudio ? 'bg-[#1a1624] text-white border-[#312b45] p-5' : 'bg-surface border-line'
+                                    isBlog ? 'bg-plum-fill text-white border-transparent p-5' : isAudio ? 'bg-vinyl text-white border-vinyl-border p-5' : 'bg-surface border-line text-ink'
                                 }`}
                             >
                                 {isBlog ? (
@@ -314,7 +314,7 @@ export default function Profile() {
                                     </div>
                                 ) : isAudio ? (
                                     <div className="flex items-center gap-3">
-                                        <FiMusic className="w-8 h-8 text-amber shrink-0" />
+                                        <FiMusic className="w-8 h-8 text-[#fbbf24] shrink-0" />
                                         <div className="min-w-0">
                                             <p className="font-display font-bold text-sm truncate">{post.songTitle || 'Audio Track'}</p>
                                             <p className="text-xs text-white/60 truncate">{post.caption}</p>
@@ -327,7 +327,7 @@ export default function Profile() {
                                                 {isVideo ? (
                                                     <>
                                                         <video src={url} muted preload="metadata" className="w-full max-h-72 object-cover" />
-                                                        <span className="absolute top-3 right-3 w-8 h-8 rounded-xl bg-accent text-white flex items-center justify-center">
+                                                        <span className="absolute top-3 right-3 w-8 h-8 rounded-xl bg-accent-fill text-white flex items-center justify-center">
                                                             <FiPlay className="w-4 h-4 fill-white ml-0.5" />
                                                         </span>
                                                     </>

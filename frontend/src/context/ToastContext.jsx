@@ -114,8 +114,8 @@ export const ToastProvider = ({ children }) => {
                                 onClick={() => handleDialog(true)}
                                 className={`px-4 py-2 rounded-xl text-sm font-semibold text-white transition ${
                                     dialog.danger
-                                        ? 'bg-danger hover:opacity-90'
-                                        : 'bg-accent hover:bg-accent-hover'
+                                        ? 'bg-[#b91c1c] hover:opacity-90'
+                                        : 'bg-accent-fill hover:bg-accent-fill-hover'
                                 }`}
                             >
                                 {dialog.confirmLabel}

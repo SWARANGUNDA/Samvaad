@@ -105,7 +105,7 @@ export default function FullView({ mode = 'single' }) {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#111017] text-[#f8f4ed] flex items-center justify-center">
+            <div className="min-h-screen bg-canvas text-ink flex items-center justify-center">
                 <Spinner size="lg" label="Setting up Cinema Stage..." />
             </div>
         );
@@ -131,23 +131,23 @@ export default function FullView({ mode = 'single' }) {
     const isVideo = current.mediaType === 'video' || current.category === 'video';
 
     return (
-        <div className="min-h-screen bg-[#111017] text-[#f8f4ed] flex flex-col">
+        <div className="min-h-screen studio-mesh text-ink flex flex-col">
             {/* Top Cinema Bar */}
-            <header className="px-4 sm:px-8 h-16 flex items-center justify-between border-b border-white/10 shrink-0">
+            <header className="px-4 sm:px-8 h-16 flex items-center justify-between border-b border-line dock-glass shrink-0">
                 <div className="flex items-center gap-3">
                     <button
                         type="button"
                         onClick={() => navigate(-1)}
                         aria-label="Go back"
-                        className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
+                        className="w-10 h-10 rounded-xl bg-subtle hover:bg-line/70 border border-line text-ink flex items-center justify-center transition"
                     >
                         <FiArrowLeft className="w-5 h-5" />
                     </button>
                     <div>
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-amber">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-accent">
                             <FiTv className="w-3.5 h-3.5" /> Samvaad Cinema Stage
                         </span>
-                        <p className="text-xs text-white/60">
+                        <p className="text-xs text-muted">
                             {isReelsMode ? `Now playing ${activeIndex + 1} of ${items.length}` : 'Featured Screening'}
                         </p>
                     </div>
@@ -160,7 +160,7 @@ export default function FullView({ mode = 'single' }) {
                             disabled={activeIndex === 0}
                             onClick={() => go(-1)}
                             aria-label="Previous video"
-                            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 flex items-center justify-center"
+                            className="w-9 h-9 rounded-xl bg-subtle hover:bg-line/70 border border-line text-ink disabled:opacity-35 flex items-center justify-center"
                         >
                             <FiChevronUp className="w-5 h-5" />
                         </button>
@@ -169,7 +169,7 @@ export default function FullView({ mode = 'single' }) {
                             disabled={activeIndex === items.length - 1}
                             onClick={() => go(1)}
                             aria-label="Next video"
-                            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 flex items-center justify-center"
+                            className="w-9 h-9 rounded-xl bg-subtle hover:bg-line/70 border border-line text-ink disabled:opacity-35 flex items-center justify-center"
                         >
                             <FiChevronDown className="w-5 h-5" />
                         </button>
@@ -181,7 +181,7 @@ export default function FullView({ mode = 'single' }) {
             <div className="flex-1 max-w-[1400px] w-full mx-auto p-4 sm:p-6 grid lg:grid-cols-12 gap-6 items-start">
                 {/* Main Theater Screen */}
                 <div className={`${items.length > 1 ? 'lg:col-span-8' : 'lg:col-span-12 max-w-4xl mx-auto w-full'} space-y-5`}>
-                    <div className="relative rounded-[32px] overflow-hidden bg-black border-2 border-white/10 shadow-[0_0_90px_-30px_rgba(255,107,74,0.35)] aspect-[16/10] sm:aspect-[16/9] flex items-center justify-center">
+                    <div className="relative rounded-[32px] overflow-hidden bg-black border-2 border-line pop-shadow aspect-[16/10] sm:aspect-[16/9] flex items-center justify-center">
                         {isVideo && url ? (
                             <>
                                 <video
@@ -200,7 +200,7 @@ export default function FullView({ mode = 'single' }) {
                                         type="button"
                                         onClick={togglePlay}
                                         aria-label="Play"
-                                        className="absolute inset-0 m-auto w-16 h-16 rounded-2xl bg-accent text-white flex items-center justify-center shadow-xl"
+                                        className="absolute inset-0 m-auto w-16 h-16 rounded-2xl bg-accent-fill text-white flex items-center justify-center shadow-xl"
                                     >
                                         <FiPlay className="w-7 h-7 fill-white ml-0.5" />
                                     </button>
@@ -209,7 +209,7 @@ export default function FullView({ mode = 'single' }) {
                                     type="button"
                                     onClick={() => setMuted((m) => !m)}
                                     aria-label={muted ? 'Unmute' : 'Mute'}
-                                    className="absolute bottom-4 right-4 w-10 h-10 rounded-xl bg-black/65 hover:bg-black text-white flex items-center justify-center backdrop-blur-md"
+                                    className="absolute bottom-4 right-4 w-10 h-10 rounded-xl bg-black/70 hover:bg-black text-white flex items-center justify-center backdrop-blur-md"
                                 >
                                     {muted ? <FiVolumeX className="w-5 h-5" /> : <FiVolume2 className="w-5 h-5" />}
                                 </button>
@@ -217,21 +217,21 @@ export default function FullView({ mode = 'single' }) {
                         ) : url ? (
                             <img src={url} alt={current.caption || 'Screening'} className="w-full h-full object-contain" />
                         ) : (
-                            <p className="p-8 text-lg text-center max-w-xl leading-relaxed">{current.caption}</p>
+                            <p className="p-8 text-lg text-white text-center max-w-xl leading-relaxed">{current.caption}</p>
                         )}
                     </div>
 
                     {/* Screening Details & Action Dock */}
-                    <div className="rounded-[28px] bg-[#1a1824] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="rounded-[28px] bg-surface border-2 border-line p-5 card-shadow flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="space-y-2 min-w-0">
                             <Link to={`/profile/${current.User?.id || current.userId}`} className="inline-flex items-center gap-2.5 group">
                                 <Avatar src={current.User?.profilePic} name={current.User?.username} size="sm" />
-                                <span className="font-display font-bold text-sm group-hover:text-amber transition">
+                                <span className="font-display font-bold text-sm text-ink group-hover:text-accent transition">
                                     @{current.User?.username}
                                 </span>
                             </Link>
                             {current.caption && (
-                                <p className="text-sm text-white/85 leading-relaxed max-w-2xl">{current.caption}</p>
+                                <p className="text-sm text-ink leading-relaxed max-w-2xl">{current.caption}</p>
                             )}
                         </div>
 
@@ -240,7 +240,7 @@ export default function FullView({ mode = 'single' }) {
                                 type="button"
                                 onClick={() => handleSpark(current)}
                                 className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${
-                                    current.isLiked ? 'bg-accent text-white' : 'bg-white/10 hover:bg-white/20 text-white'
+                                    current.isLiked ? 'bg-accent-fill text-white sticker-shadow' : 'bg-subtle hover:bg-accent-soft text-ink hover:text-accent'
                                 }`}
                             >
                                 <FiZap className={`w-4 h-4 ${current.isLiked ? 'fill-white' : ''}`} />
@@ -249,7 +249,7 @@ export default function FullView({ mode = 'single' }) {
                             <button
                                 type="button"
                                 onClick={() => setDialogueOpen(true)}
-                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-teal text-white text-xs font-extrabold hover:opacity-90 transition"
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-teal-fill text-white text-xs font-extrabold sticker-shadow hover:opacity-92 transition"
                             >
                                 <FiMessageSquare className="w-4 h-4" />
                                 {formatCount(current.commentsCount)}
@@ -258,7 +258,7 @@ export default function FullView({ mode = 'single' }) {
                                 type="button"
                                 onClick={() => setShareOpen(true)}
                                 aria-label="Share"
-                                className="w-10 h-10 rounded-2xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
+                                className="w-10 h-10 rounded-2xl bg-subtle hover:bg-line/70 text-ink flex items-center justify-center transition"
                             >
                                 <FiShare2 className="w-4 h-4" />
                             </button>
@@ -267,7 +267,7 @@ export default function FullView({ mode = 'single' }) {
                                 onClick={() => handleCollect(current)}
                                 aria-label="Collect"
                                 className={`w-10 h-10 rounded-2xl flex items-center justify-center transition ${
-                                    current.isSaved ? 'bg-amber text-[#1b1714]' : 'bg-white/10 hover:bg-white/20'
+                                    current.isSaved ? 'bg-amber-fill text-[#1b1714]' : 'bg-subtle hover:bg-amber-soft text-ink'
                                 }`}
                             >
                                 <FiStar className={`w-4 h-4 ${current.isSaved ? 'fill-current' : ''}`} />
@@ -278,8 +278,8 @@ export default function FullView({ mode = 'single' }) {
 
                 {/* Up Next Queue Rail */}
                 {items.length > 1 && (
-                    <aside className="lg:col-span-4 rounded-[28px] bg-[#1a1824] border border-white/10 p-4 space-y-3 max-h-[75vh] overflow-y-auto">
-                        <h2 className="text-xs font-extrabold uppercase tracking-[0.18em] text-white/60 px-2">
+                    <aside className="lg:col-span-4 rounded-[28px] bg-surface border-2 border-line p-4 card-shadow space-y-3 max-h-[75vh] overflow-y-auto">
+                        <h2 className="text-xs font-extrabold uppercase tracking-[0.18em] text-muted px-2">
                             Up Next in Cinema
                         </h2>
                         {items.map((item, idx) => {
@@ -290,25 +290,25 @@ export default function FullView({ mode = 'single' }) {
                                     key={item.id}
                                     type="button"
                                     onClick={() => { setActiveIndex(idx); setPaused(false); }}
-                                    className={`w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition border ${
+                                    className={`w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition border-2 ${
                                         active
-                                            ? 'bg-accent/20 border-accent text-white'
-                                            : 'border-transparent hover:bg-white/5 text-white/80'
+                                            ? 'bg-accent-soft border-accent text-ink'
+                                            : 'border-transparent hover:bg-subtle text-ink'
                                     }`}
                                 >
                                     <div className="w-24 h-16 rounded-xl overflow-hidden bg-black shrink-0 relative">
                                         {thumb && <video src={thumb} muted preload="metadata" className="w-full h-full object-cover" />}
                                         {active && (
-                                            <span className="absolute inset-0 bg-accent/35 flex items-center justify-center">
+                                            <span className="absolute inset-0 bg-accent-fill/45 flex items-center justify-center">
                                                 <FiPlay className="w-5 h-5 fill-white text-white" />
                                             </span>
                                         )}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <p className="text-xs font-bold line-clamp-2 leading-snug">
+                                        <p className="text-xs font-bold line-clamp-2 leading-snug text-ink">
                                             {item.caption || `Clip by @${item.User?.username}`}
                                         </p>
-                                        <p className="text-[11px] text-white/55 mt-1">@{item.User?.username}</p>
+                                        <p className="text-[11px] text-muted mt-1">@{item.User?.username}</p>
                                     </div>
                                 </button>
                             );

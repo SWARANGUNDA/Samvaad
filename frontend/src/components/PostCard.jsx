@@ -25,10 +25,10 @@ import ShareModal from './ShareModal';
 import DialogueDrawer from './DialogueDrawer';
 
 const BLOG_THEMES = [
-    'bg-plum text-white',
-    'bg-teal text-white',
-    'bg-gradient-to-br from-amber via-[#ff9f1c] to-accent text-[#1b1714]',
-    'bg-gradient-to-br from-[#231942] via-[#5e548e] to-plum text-white'
+    'bg-plum-fill text-white',
+    'bg-teal-fill text-white',
+    'bg-gradient-to-br from-[#fbbf24] via-[#f59e0b] to-[#fb923c] text-[#1b1714]',
+    'bg-gradient-to-br from-[#231942] via-[#5e548e] to-[#6d28d9] text-white'
 ];
 
 export default function PostCard({ post: initialPost, featured = false, onDeleted, onUpdated, onOpenDetail }) {
@@ -215,10 +215,10 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                     type="button"
                     onClick={handleSpark}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold transition active:scale-95 ${
-                        post.isLiked
-                            ? 'bg-accent text-white shadow-sm'
+                    post.isLiked
+                            ? 'bg-accent-fill text-white shadow-sm'
                             : darkBg
-                                ? 'bg-white/12 text-white hover:bg-white/22'
+                                ? 'bg-white/15 text-white hover:bg-white/25'
                                 : 'bg-subtle text-ink hover:bg-accent-soft hover:text-accent'
                     }`}
                 >
@@ -232,7 +232,7 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                     onClick={() => setShowDialogue(true)}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold transition ${
                         darkBg
-                            ? 'bg-white/12 text-white hover:bg-white/22'
+                            ? 'bg-white/15 text-white hover:bg-white/25'
                             : 'bg-subtle text-ink hover:bg-teal-soft hover:text-teal'
                     }`}
                 >
@@ -258,7 +258,7 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                     aria-label="Pass on post"
                     title="Pass on / Share"
                     className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
-                        darkBg ? 'bg-white/12 text-white hover:bg-white/22' : 'bg-subtle text-ink hover:bg-amber-soft'
+                        darkBg ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-subtle text-ink hover:bg-amber-soft'
                     }`}
                 >
                     <FiShare2 className="w-3.5 h-3.5" />
@@ -270,9 +270,9 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                     title={post.isSaved ? 'Collected' : 'Collect'}
                     className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
                         post.isSaved
-                            ? 'bg-amber text-[#1b1714]'
+                            ? 'bg-amber-fill text-[#1b1714]'
                             : darkBg
-                                ? 'bg-white/12 text-white hover:bg-white/22'
+                                ? 'bg-white/15 text-white hover:bg-white/25'
                                 : 'bg-subtle text-ink hover:bg-amber-soft'
                     }`}
                 >
@@ -354,10 +354,10 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
         return (
             <article
                 ref={cardRef}
-                className={`rounded-[30px] bg-[#1a1624] text-[#faf5eb] border-2 border-[#312b45] p-6 card-shadow flex flex-col gap-5 ${featured ? 'lg:col-span-2' : ''}`}
+                className={`rounded-[30px] bg-vinyl text-[#faf5eb] border-2 border-vinyl-border p-6 card-shadow flex flex-col gap-5 ${featured ? 'lg:col-span-2' : ''}`}
             >
                 <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber text-[#1b1714] text-[10px] font-extrabold uppercase tracking-wider">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-fill text-[#1b1714] text-[10px] font-extrabold uppercase tracking-wider">
                         <FiMusic className="w-3.5 h-3.5" /> {playingAudio ? 'Now Spinning' : 'Soundwave'}
                     </span>
                     <OwnerMenu />
@@ -365,13 +365,13 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
 
                 <div className="flex items-center gap-5">
                     <div className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#fbbf24] to-[#7c3aed] flex items-center justify-center shrink-0 ring-4 ring-white/10 shadow-xl ${playingAudio ? 'animate-vinyl' : ''}`}>
-                        <div className="w-7 h-7 rounded-full bg-[#1a1624] ring-2 ring-white/30" />
+                        <div className="w-7 h-7 rounded-full bg-vinyl ring-2 ring-white/30" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
                         <h3 className="font-display font-bold text-xl text-white truncate">
                             {post.songTitle || 'Untitled Audio Loop'}
                         </h3>
-                        <Link to={`/profile/${post.User?.id || post.userId}`} className="inline-flex items-center gap-2 text-xs text-white/70 hover:text-amber transition">
+                        <Link to={`/profile/${post.User?.id || post.userId}`} className="inline-flex items-center gap-2 text-xs text-white/75 hover:text-[#fbbf24] transition">
                             <span>@{post.User?.username}</span>
                             <span>·</span>
                             <span>{formatRelativeTime(post.createdAt)}</span>
@@ -435,7 +435,7 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                         type="button"
                         onClick={() => isVideo ? navigate(`/post/${post.id}`) : onOpenDetail?.(post)}
                         className={`absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider shadow-md flex items-center gap-1.5 ${
-                            isVideo ? 'bg-accent text-white' : 'bg-surface/95 text-ink backdrop-blur-sm'
+                            isVideo ? 'bg-accent-fill text-white' : 'bg-surface/95 text-ink backdrop-blur-sm'
                         }`}
                     >
                         {isVideo ? <><FiPlay className="w-3 h-3 fill-white" /> Cinema</> : 'Visual Story'}

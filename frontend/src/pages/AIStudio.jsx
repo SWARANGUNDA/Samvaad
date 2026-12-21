@@ -96,7 +96,7 @@ function BittuChatTab() {
         <div className="rounded-3xl bg-surface border border-line flex flex-col h-[calc(100vh-14.5rem)] min-h-[460px] overflow-hidden card-shadow">
             <div className="px-5 py-3.5 border-b border-line flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 to-rose-500 text-white flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#6d28d9] to-[#d93e1b] text-white flex items-center justify-center">
                         <FiCpu className="w-4 h-4" />
                     </div>
                     <div>
@@ -143,7 +143,7 @@ function BittuChatTab() {
                             <div
                                 className={`max-w-[82%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
                                     m.sender === 'user'
-                                        ? 'bg-accent text-white rounded-br-sm'
+                                        ? 'bg-accent-fill text-white rounded-br-sm'
                                         : 'bg-subtle text-ink border border-line rounded-bl-sm'
                                 }`}
                             >
@@ -367,11 +367,11 @@ export default function AIStudio({ defaultTab = 'chat' }) {
 
     return (
         <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-5 pb-10 space-y-5">
-            <div className="rounded-[30px] bg-gradient-to-r from-plum via-[#8b5cf6] to-accent text-white p-6 sticker-shadow flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="rounded-[30px] bg-gradient-to-r from-[#6d28d9] via-[#7c3aed] to-[#d93e1b] text-white p-6 sticker-shadow flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber">Creative Lab · Mistral AI</p>
+                    <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#fde68a]">Creative Lab · Mistral AI</p>
                     <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Bittu AI Studio</h1>
-                    <p className="text-sm text-white/85">Riff on ideas, catch trends, or chat like a creative co-pilot</p>
+                    <p className="text-sm text-white/90">Riff on ideas, catch trends, or chat like a creative co-pilot</p>
                 </div>
 
                 <div className="inline-flex p-1 rounded-2xl bg-black/20 backdrop-blur-sm self-start">
@@ -379,7 +379,7 @@ export default function AIStudio({ defaultTab = 'chat' }) {
                         type="button"
                         onClick={() => setTab('chat')}
                         className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition ${
-                            tab === 'chat' ? 'bg-white text-[#1b1714] shadow-sm' : 'text-white/85 hover:text-white'
+                            tab === 'chat' ? 'bg-white text-[#1b1714] shadow-sm' : 'text-white/90 hover:text-white'
                         }`}
                     >
                         <FiMessageSquare className="w-4 h-4" /> Bittu Chat
@@ -388,7 +388,7 @@ export default function AIStudio({ defaultTab = 'chat' }) {
                         type="button"
                         onClick={() => setTab('ideas')}
                         className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition ${
-                            tab === 'ideas' ? 'bg-amber text-[#1b1714] shadow-sm' : 'text-white/85 hover:text-white'
+                            tab === 'ideas' ? 'bg-amber-fill text-[#1b1714] shadow-sm' : 'text-white/90 hover:text-white'
                         }`}
                     >
                         <FiZap className="w-4 h-4" /> Idea Lab

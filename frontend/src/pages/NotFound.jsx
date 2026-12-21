@@ -15,7 +15,7 @@ export default function NotFound() {
                 </p>
                 <Link
                     to="/"
-                    className="mt-6 inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition"
+                    className="mt-6 inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-accent-fill text-white text-sm font-semibold hover:bg-accent-fill-hover transition"
                 >
                     Back to Feed
                 </Link>

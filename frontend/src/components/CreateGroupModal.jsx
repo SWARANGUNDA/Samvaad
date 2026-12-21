@@ -136,7 +136,7 @@ export default function CreateGroupModal({ onClose, onGroupCreated }) {
                                     </div>
                                     <span
                                         className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${
-                                            selected ? 'bg-accent border-accent text-white' : 'border-line'
+                                            selected ? 'bg-accent-fill border-accent-fill text-white' : 'border-line'
                                         }`}
                                     >
                                         {selected && <FiCheck className="w-3 h-3" />}

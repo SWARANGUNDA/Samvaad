@@ -22,10 +22,10 @@ import { EmptyState } from './ui/Feedback';
 
 const VIBES = [
     { key: 'For You', label: 'All Vibes', active: 'bg-ink text-canvas border-ink' },
-    { key: 'Photos', label: 'Visuals', active: 'bg-accent text-white border-accent' },
-    { key: 'Videos', label: 'Cinema', active: 'bg-amber text-[#1b1714] border-amber' },
-    { key: 'Music', label: 'Soundwaves', active: 'bg-[#1a1624] text-amber border-amber/60' },
-    { key: 'Blogs', label: 'Essays', active: 'bg-plum text-white border-plum' }
+    { key: 'Photos', label: 'Visuals', active: 'bg-accent-fill text-white border-accent-fill' },
+    { key: 'Videos', label: 'Cinema', active: 'bg-amber-fill text-[#1b1714] border-amber-fill' },
+    { key: 'Music', label: 'Soundwaves', active: 'bg-vinyl text-[#fbbf24] border-vinyl-border' },
+    { key: 'Blogs', label: 'Essays', active: 'bg-plum-fill text-white border-plum-fill' }
 ];
 
 const PAGE_SIZE = 12;
@@ -140,7 +140,7 @@ export default function Feed() {
                             <span className="px-2.5 py-1 rounded-lg bg-accent-soft text-accent text-[11px] font-extrabold inline-flex items-center gap-1">
                                 <FiImage className="w-3 h-3" /> Photo
                             </span>
-                            <span className="px-2.5 py-1 rounded-lg bg-amber-soft text-[#9a6300] dark:text-amber text-[11px] font-extrabold inline-flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-soft text-amber text-[11px] font-extrabold inline-flex items-center gap-1">
                                 <FiTv className="w-3 h-3" /> Reel
                             </span>
                             <span className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-teal-soft text-teal text-[11px] font-extrabold items-center gap-1">
@@ -156,7 +156,7 @@ export default function Feed() {
                 {/* Bold AI Lab Launch Card */}
                 <Link
                     to="/ai"
-                    className="lg:col-span-4 rounded-[30px] bg-gradient-to-br from-plum via-[#9333ea] to-accent text-white p-6 sticker-shadow flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-transform"
+                    className="lg:col-span-4 rounded-[30px] bg-gradient-to-br from-[#6d28d9] via-[#9333ea] to-[#d93e1b] text-white p-6 sticker-shadow flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-transform"
                 >
                     <div className="flex items-center justify-between">
                         <span className="px-3 py-1 rounded-full bg-white/20 text-[11px] font-extrabold uppercase tracking-wider">
@@ -168,7 +168,7 @@ export default function Feed() {
                         <h2 className="font-display text-xl font-bold leading-snug">
                             Out of ideas? Brainstorm your next viral drop in seconds.
                         </h2>
-                        <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber">
+                        <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#fde68a]">
                             Open AI Studio <FiArrowRight className="w-4 h-4" />
                         </p>
                     </div>

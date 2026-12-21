@@ -152,7 +152,7 @@ export default function GroupInfoDrawer({ conversationId, onClose, onChanged, on
                                         disabled={uploadingIcon}
                                         onClick={() => fileRef.current?.click()}
                                         aria-label="Change group photo"
-                                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center ring-2 ring-surface hover:bg-accent-hover transition"
+                                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent-fill text-white flex items-center justify-center ring-2 ring-surface hover:bg-accent-fill-hover transition"
                                     >
                                         <FiCamera className="w-4 h-4" />
                                     </button>

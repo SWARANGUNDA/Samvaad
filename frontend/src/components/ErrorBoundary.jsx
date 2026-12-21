@@ -27,7 +27,7 @@ export default class ErrorBoundary extends Component {
                             <button
                                 type="button"
                                 onClick={() => this.setState({ hasError: false, error: null })}
-                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition"
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-fill text-white text-sm font-semibold hover:bg-accent-fill-hover transition"
                             >
                                 <FiRefreshCw className="w-4 h-4" />
                                 Try again

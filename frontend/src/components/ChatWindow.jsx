@@ -347,7 +347,7 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                                         <div
                                             className={`px-4 py-2.5 rounded-2xl text-sm font-medium leading-relaxed break-words ${
                                                 isMine
-                                                    ? 'bg-gradient-to-br from-accent to-[#ff7b4a] text-white rounded-br-sm sticker-shadow'
+                                                    ? 'bg-gradient-to-br from-[#d93e1b] to-[#ea580c] text-white rounded-br-sm sticker-shadow'
                                                     : 'bg-surface border-2 border-line text-ink rounded-bl-sm'
                                             }`}
                                         >
@@ -436,7 +436,7 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                     type="submit"
                     disabled={!text.trim() || sending}
                     aria-label="Send message"
-                    className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center hover:bg-accent-hover disabled:opacity-45 transition shrink-0 active:scale-95"
+                    className="w-10 h-10 rounded-full bg-accent-fill text-white flex items-center justify-center hover:bg-accent-fill-hover disabled:opacity-45 transition shrink-0 active:scale-95"
                 >
                     <FiSend className="w-4 h-4" />
                 </button>

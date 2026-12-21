@@ -27,12 +27,12 @@ import SearchDrawer from './SearchDrawer';
 import CreatePostModal from './CreatePostModal';
 
 const DOCK_ITEMS = [
-    { to: '/', label: 'Lounge', icon: FiZap, exact: true, activeClass: 'bg-accent text-white shadow-sm' },
-    { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal text-white shadow-sm' },
-    { to: '/reels', label: 'Cinema', icon: FiTv, activeClass: 'bg-amber text-[#1b1714] shadow-sm' },
-    { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-accent text-white shadow-sm' },
-    { to: '/ai', label: 'AI Lab', icon: FiCpu, activeClass: 'bg-plum text-white shadow-sm' },
-    { to: '/analytics', label: 'Pulse', icon: FiBarChart2, activeClass: 'bg-teal text-white shadow-sm' }
+    { to: '/', label: 'Lounge', icon: FiZap, exact: true, activeClass: 'bg-accent-fill text-white shadow-sm' },
+    { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal-fill text-white shadow-sm' },
+    { to: '/reels', label: 'Cinema', icon: FiTv, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
+    { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-accent-fill text-white shadow-sm' },
+    { to: '/ai', label: 'AI Lab', icon: FiCpu, activeClass: 'bg-plum-fill text-white shadow-sm' },
+    { to: '/analytics', label: 'Pulse', icon: FiBarChart2, activeClass: 'bg-teal-fill text-white shadow-sm' }
 ];
 
 export default function Layout({ children }) {
@@ -95,7 +95,7 @@ export default function Layout({ children }) {
                                     <Icon className="w-4 h-4 shrink-0" />
                                     <span className="hidden lg:inline">{item.label}</span>
                                     {badge > 0 && (
-                                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-plum text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
+                                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-plum-fill text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
                                             {badge > 9 ? '9+' : badge}
                                         </span>
                                     )}
@@ -125,7 +125,7 @@ export default function Layout({ children }) {
                         >
                             <FiBell className="w-4 h-4" />
                             {unreadNotifications > 0 && (
-                                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
+                                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-accent-fill text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
                                     {unreadNotifications > 9 ? '9+' : unreadNotifications}
                                 </span>
                             )}
@@ -144,7 +144,7 @@ export default function Layout({ children }) {
                         <button
                             type="button"
                             onClick={() => setCreateOpen(true)}
-                            className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs sm:text-sm font-bold sticker-shadow active:translate-y-[1px] active:shadow-none transition"
+                            className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-accent-fill hover:bg-accent-fill-hover text-white text-xs sm:text-sm font-bold sticker-shadow active:translate-y-[1px] active:shadow-none transition"
                         >
                             <FiPlus className="w-4 h-4 stroke-[2.5]" />
                             <span>Drop</span>
@@ -199,30 +199,30 @@ export default function Layout({ children }) {
 
             {/* Mobile Floating Bottom Pill Dock */}
             <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 dock-glass border border-line rounded-[26px] h-16 px-2 flex items-center justify-around pop-shadow">
-                <NavLink to="/" end className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-accent text-white' : 'text-muted'}`}>
+                <NavLink to="/" end className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-accent-fill text-white' : 'text-muted hover:text-ink'}`}>
                     <FiZap className="w-5 h-5" />
                 </NavLink>
-                <NavLink to="/explore" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-teal text-white' : 'text-muted'}`}>
+                <NavLink to="/explore" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-teal-fill text-white' : 'text-muted hover:text-ink'}`}>
                     <FiCompass className="w-5 h-5" />
                 </NavLink>
                 <button
                     type="button"
                     onClick={() => setCreateOpen(true)}
                     aria-label="Create post"
-                    className="w-12 h-12 -mt-5 rounded-2xl bg-accent text-white flex items-center justify-center sticker-shadow ring-4 ring-canvas"
+                    className="w-12 h-12 -mt-5 rounded-2xl bg-accent-fill text-white flex items-center justify-center sticker-shadow ring-4 ring-canvas"
                 >
                     <FiPlus className="w-6 h-6 stroke-[2.5]" />
                 </button>
-                <NavLink to="/reels" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-amber text-[#1b1714]' : 'text-muted'}`}>
+                <NavLink to="/reels" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-amber-fill text-[#1b1714]' : 'text-muted hover:text-ink'}`}>
                     <FiTv className="w-5 h-5" />
                 </NavLink>
-                <NavLink to="/messages" className={({ isActive }) => `relative p-2.5 rounded-2xl transition ${isActive ? 'bg-plum text-white' : 'text-muted'}`}>
+                <NavLink to="/messages" className={({ isActive }) => `relative p-2.5 rounded-2xl transition ${isActive ? 'bg-accent-fill text-white' : 'text-muted hover:text-ink'}`}>
                     <FiMessageSquare className="w-5 h-5" />
                     {unreadMessages > 0 && (
-                        <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-accent ring-2 ring-surface" />
+                        <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-amber-fill ring-2 ring-surface" />
                     )}
                 </NavLink>
-                <NavLink to="/ai" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-plum text-white' : 'text-muted'}`}>
+                <NavLink to="/ai" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-plum-fill text-white' : 'text-muted hover:text-ink'}`}>
                     <FiCpu className="w-5 h-5" />
                 </NavLink>
             </nav>

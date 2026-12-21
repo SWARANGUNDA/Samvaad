@@ -91,7 +91,7 @@ export default function DialogueDrawer({ post, onClose, onCountChange }) {
             >
                 <div className="px-5 py-4 border-b-2 border-line flex items-center justify-between bg-subtle/40 shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-teal text-white flex items-center justify-center shrink-0">
+                        <span className="w-9 h-9 rounded-xl bg-teal-fill text-white flex items-center justify-center shrink-0">
                             <FiMessageSquare className="w-4 h-4" />
                         </span>
                         <div className="min-w-0">

@@ -19,25 +19,25 @@ const DECK = [
         icon: FiBookOpen,
         title: 'Editorial Essays',
         desc: 'Write bold note-card blogs designed to be read—not buried under photo crops.',
-        bg: 'bg-plum text-white'
+        bg: 'bg-plum-fill text-white'
     },
     {
         icon: FiMusic,
         title: 'Vinyl Soundwaves',
         desc: 'Share audio loops and covers on tactile spinning listening-room cards.',
-        bg: 'bg-amber text-[#1b1714]'
+        bg: 'bg-amber-fill text-[#1b1714]'
     },
     {
         icon: FiTv,
         title: 'Cinema Stage',
         desc: 'Watch short films in a theater stage layout with a live queue rail.',
-        bg: 'bg-teal text-white'
+        bg: 'bg-teal-fill text-white'
     },
     {
         icon: FiMessageSquare,
         title: 'Live Dialogue Rooms',
         desc: 'Real-time Socket.IO 1:1 & group rooms with presence, typing, and shared cards.',
-        bg: 'bg-accent text-white'
+        bg: 'bg-accent-fill text-white'
     },
     {
         icon: FiCpu,
@@ -71,7 +71,7 @@ export default function GetStarted() {
                     </Link>
                     <Link
                         to="/signup"
-                        className="px-5 py-2.5 rounded-xl text-sm font-bold bg-accent text-white hover:bg-accent-hover sticker-shadow transition"
+                        className="px-5 py-2.5 rounded-xl text-sm font-bold bg-accent-fill text-white hover:bg-accent-fill-hover sticker-shadow transition"
                     >
                         Enter Lounge
                     </Link>
@@ -82,13 +82,13 @@ export default function GetStarted() {
                 <div className="grid lg:grid-cols-12 gap-12 items-center">
                     {/* Left Copy */}
                     <div className="lg:col-span-6 space-y-6">
-                        <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal text-white text-xs font-extrabold uppercase tracking-wider sticker-shadow">
+                        <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-fill text-white text-xs font-extrabold uppercase tracking-wider sticker-shadow">
                             <FiZap className="w-3.5 h-3.5" /> Not another clone feed
                         </span>
 
                         <h1 className="font-display text-5xl sm:text-6xl font-bold tracking-tight leading-[1.03]">
                             A louder, warmer space for{' '}
-                            <span className="inline-block px-2.5 -mx-1 rounded-2xl bg-amber text-[#1b1714] -rotate-1">
+                            <span className="inline-block px-2.5 -mx-1 rounded-2xl bg-amber-fill text-[#1b1714] -rotate-1">
                                 creative
                             </span>{' '}
                             <span className="text-accent">dialogue.</span>
@@ -102,7 +102,7 @@ export default function GetStarted() {
                         <div className="flex flex-wrap items-center gap-3 pt-2">
                             <Link
                                 to="/signup"
-                                className="inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-accent text-white font-bold text-sm hover:bg-accent-hover sticker-shadow active:translate-y-[2px] transition"
+                                className="inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-accent-fill text-white font-bold text-sm hover:bg-accent-fill-hover sticker-shadow active:translate-y-[2px] transition"
                             >
                                 Create your studio <FiArrowRight className="w-4 h-4" />
                             </Link>
@@ -118,16 +118,16 @@ export default function GetStarted() {
                     {/* Right Tactile Collage */}
                     <div className="lg:col-span-6 grid grid-cols-2 gap-4 relative">
                         {/* Vinyl Card */}
-                        <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-[#1b1714] text-[#faf5eb] p-5 border-2 border-line/40 pop-shadow -rotate-1 animate-float-slow">
+                        <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-vinyl text-[#faf5eb] p-5 border-2 border-vinyl-border pop-shadow -rotate-1 animate-float-slow">
                             <div className="flex items-center justify-between mb-4">
-                                <span className="px-2.5 py-1 rounded-full bg-amber text-[#1b1714] text-[10px] font-extrabold uppercase tracking-wider">
+                                <span className="px-2.5 py-1 rounded-full bg-amber-fill text-[#1b1714] text-[10px] font-extrabold uppercase tracking-wider">
                                     Now Spinning
                                 </span>
-                                <FiMusic className="w-4 h-4 text-amber" />
+                                <FiMusic className="w-4 h-4 text-[#fbbf24]" />
                             </div>
                             <div className="flex items-center gap-4">
                                 <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#ffb703] to-[#7c3aed] flex items-center justify-center animate-vinyl shrink-0 ring-4 ring-white/10">
-                                    <div className="w-5 h-5 rounded-full bg-[#1b1714]" />
+                                    <div className="w-5 h-5 rounded-full bg-vinyl" />
                                 </div>
                                 <div className="min-w-0">
                                     <p className="font-display font-bold text-base truncate">Evening Acoustic</p>
@@ -137,7 +137,7 @@ export default function GetStarted() {
                         </div>
 
                         {/* Quote Poster Card */}
-                        <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-plum text-white p-5 sticker-shadow rotate-2 flex flex-col justify-between min-h-[160px]">
+                        <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-plum-fill text-white p-5 sticker-shadow rotate-2 flex flex-col justify-between min-h-[160px]">
                             <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/75">
                                 Essay Card
                             </span>
@@ -157,7 +157,7 @@ export default function GetStarted() {
                                 <div className="bg-subtle rounded-2xl px-4 py-2.5 text-sm font-medium text-ink">
                                     Wait—the new bento lounge & vinyl player look insane!
                                 </div>
-                                <div className="bg-accent text-white rounded-2xl px-4 py-2.5 text-sm font-semibold ml-auto w-fit">
+                                <div className="bg-accent-fill text-white rounded-2xl px-4 py-2.5 text-sm font-semibold ml-auto w-fit">
                                     Dropping our demo video in Cinema now
                                 </div>
                             </div>

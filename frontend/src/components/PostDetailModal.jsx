@@ -123,17 +123,17 @@ export default function PostDetailModal({ post: initialPost, onClose, onUpdated,
                 {/* Media Pane */}
                 <div className="md:col-span-7 bg-black/95 flex items-center justify-center min-h-[260px] max-h-[45vh] md:max-h-[88vh] overflow-hidden">
                     {isBlog ? (
-                        <div className="w-full h-full p-8 bg-gradient-to-br from-indigo-500/20 via-surface to-rose-500/15 flex items-center overflow-y-auto">
-                            <p className="text-base leading-relaxed text-ink whitespace-pre-wrap">{post.caption}</p>
+                        <div className="w-full h-full p-8 bg-plum-fill text-white flex items-center overflow-y-auto">
+                            <p className="text-base sm:text-lg font-display font-semibold leading-relaxed whitespace-pre-wrap">{post.caption}</p>
                         </div>
                     ) : isAudio ? (
-                        <div className="w-full h-full p-8 bg-gradient-to-br from-indigo-950 via-surface to-slate-950 flex flex-col items-center justify-center gap-5">
-                            <div className="w-20 h-20 rounded-3xl bg-accent text-white flex items-center justify-center shadow-lg">
-                                <FiMusic className="w-10 h-10" />
+                        <div className="w-full h-full p-8 bg-vinyl text-[#faf5eb] flex flex-col items-center justify-center gap-5">
+                            <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#fbbf24] to-[#7c3aed] flex items-center justify-center shadow-lg ring-4 ring-white/10">
+                                <FiMusic className="w-10 h-10 text-white" />
                             </div>
                             <div className="text-center">
-                                <p className="text-lg font-bold text-ink">{post.songTitle || 'Audio Post'}</p>
-                                <p className="text-sm text-muted">@{post.User?.username}</p>
+                                <p className="text-lg font-display font-bold text-white">{post.songTitle || 'Audio Post'}</p>
+                                <p className="text-sm text-white/70">@{post.User?.username}</p>
                             </div>
                             {mediaUrl && <audio controls src={mediaUrl} className="w-full max-w-sm" />}
                         </div>

@@ -47,12 +47,14 @@ export default function Analytics() {
     const gridStroke = isDark ? '#272b35' : '#e6e4dc';
     const tickColor = isDark ? '#9ca3af' : '#68665f';
     const tooltipStyle = {
-        backgroundColor: isDark ? '#191c23' : '#ffffff',
+        backgroundColor: isDark ? '#242133' : '#fffdf8',
         border: `1px solid ${gridStroke}`,
         borderRadius: 12,
-        color: isDark ? '#f3f4f6' : '#141413',
+        color: isDark ? '#f8f4ed' : '#1b1714',
         fontSize: 12
     };
+    const tooltipItemStyle = { color: isDark ? '#f8f4ed' : '#1b1714' };
+    const tooltipLabelStyle = { color: isDark ? '#b6aec8' : '#5c5247', fontWeight: 700 };
 
     const summary = data?.summary || {};
     const dailyData = (data?.dailyData || []).map((d) => ({
@@ -61,11 +63,11 @@ export default function Analytics() {
     }));
 
     const statCards = [
-        { label: 'Total Views', value: summary.totalViews, icon: FiEye, tone: 'bg-teal text-white' },
-        { label: 'Sparks', value: summary.totalLikes, icon: FiHeart, tone: 'bg-accent text-white' },
-        { label: 'Dialogues', value: summary.totalComments, icon: FiMessageCircle, tone: 'bg-plum text-white' },
-        { label: 'Passed On', value: summary.totalShares, icon: FiSend, tone: 'bg-amber text-[#1b1714]' },
-        { label: 'Pulse Rate', value: `${summary.engagementRate || 0}%`, icon: FiTrendingUp, tone: 'bg-[#1a1624] text-amber', raw: true },
+        { label: 'Total Views', value: summary.totalViews, icon: FiEye, tone: 'bg-teal-fill text-white' },
+        { label: 'Sparks', value: summary.totalLikes, icon: FiHeart, tone: 'bg-accent-fill text-white' },
+        { label: 'Dialogues', value: summary.totalComments, icon: FiMessageCircle, tone: 'bg-plum-fill text-white' },
+        { label: 'Passed On', value: summary.totalShares, icon: FiSend, tone: 'bg-amber-fill text-[#1b1714]' },
+        { label: 'Pulse Rate', value: `${summary.engagementRate || 0}%`, icon: FiTrendingUp, tone: 'bg-vinyl text-[#fbbf24] border-2 border-vinyl-border', raw: true },
         { label: 'Works', value: summary.totalPosts, icon: FiGrid, tone: 'bg-surface text-ink border-2 border-line' }
     ];
 
@@ -137,9 +139,9 @@ export default function Analytics() {
                                         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                                         <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} />
                                         <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
-                                        <Tooltip contentStyle={tooltipStyle} />
-                                        <Area type="monotone" dataKey="views" stroke="#00807d" fill="#00807d" fillOpacity={0.2} strokeWidth={2.5} />
-                                        <Area type="monotone" dataKey="likes" stroke="#ff5530" fill="#ff5530" fillOpacity={0.18} strokeWidth={2.5} />
+                                        <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} />
+                                        <Area type="monotone" dataKey="views" stroke={isDark ? '#2dd4bf' : '#00726f'} fill={isDark ? '#2dd4bf' : '#00726f'} fillOpacity={0.22} strokeWidth={2.5} />
+                                        <Area type="monotone" dataKey="likes" stroke={isDark ? '#ff7f5c' : '#d93e1b'} fill={isDark ? '#ff7f5c' : '#d93e1b'} fillOpacity={0.18} strokeWidth={2.5} />
                                     </AreaChart>
                                 </ResponsiveContainer>
                             </div>
@@ -153,8 +155,8 @@ export default function Analytics() {
                                         <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                                         <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} />
                                         <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
-                                        <Tooltip contentStyle={tooltipStyle} />
-                                        <Bar dataKey="comments" fill="#7c3aed" radius={[8, 8, 0, 0]} />
+                                        <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} labelStyle={tooltipLabelStyle} />
+                                        <Bar dataKey="comments" fill={isDark ? '#a78bfa' : '#6d28d9'} radius={[8, 8, 0, 0]} />
                                         <Bar dataKey="shares" fill="#f59e0b" radius={[8, 8, 0, 0]} />
                                     </BarChart>
                                 </ResponsiveContainer>

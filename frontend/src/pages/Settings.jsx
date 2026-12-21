@@ -217,7 +217,7 @@ export default function Settings() {
                                         type="button"
                                         onClick={() => fileRef.current?.click()}
                                         aria-label="Change avatar"
-                                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center ring-2 ring-surface hover:bg-accent-hover transition"
+                                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent-fill text-white flex items-center justify-center ring-2 ring-surface hover:bg-accent-fill-hover transition"
                                     >
                                         <FiCamera className="w-4 h-4" />
                                     </button>
@@ -355,7 +355,7 @@ export default function Settings() {
                                     disabled={savingPrivacy}
                                     onClick={handleTogglePrivacy}
                                     className={`relative w-12 h-7 rounded-full transition shrink-0 ${
-                                        isPrivate ? 'bg-accent' : 'bg-line'
+                                        isPrivate ? 'bg-accent-fill' : 'bg-line'
                                     }`}
                                 >
                                     <span

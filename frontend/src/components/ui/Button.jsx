@@ -9,13 +9,13 @@ export default function Button({
     ...props
 }) {
     const variants = {
-        primary: 'bg-accent text-white hover:bg-accent-hover sticker-shadow active:translate-y-[2px] active:shadow-none',
-        teal: 'bg-teal text-white hover:opacity-92 sticker-shadow active:translate-y-[2px] active:shadow-none',
-        plum: 'bg-plum text-white hover:opacity-92 sticker-shadow active:translate-y-[2px] active:shadow-none',
+        primary: 'bg-accent-fill text-white hover:bg-accent-fill-hover sticker-shadow active:translate-y-[2px] active:shadow-none',
+        teal: 'bg-teal-fill text-white hover:opacity-92 sticker-shadow active:translate-y-[2px] active:shadow-none',
+        plum: 'bg-plum-fill text-white hover:opacity-92 sticker-shadow active:translate-y-[2px] active:shadow-none',
         secondary: 'bg-subtle text-ink hover:bg-line/70 border border-line/70',
         outline: 'border-2 border-line bg-surface text-ink hover:border-accent hover:text-accent',
         ghost: 'text-muted hover:text-ink hover:bg-subtle',
-        danger: 'bg-danger text-white hover:opacity-90 sticker-shadow'
+        danger: 'bg-[#b91c1c] text-white hover:opacity-90 sticker-shadow'
     };
 
     const sizes = {
