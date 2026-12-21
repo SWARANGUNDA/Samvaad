@@ -22,13 +22,7 @@ const TOPICS = [
     { key: 'Photos', label: 'Visuals', desc: 'Photography & art', icon: FiImage, style: 'bg-accent-fill text-white' },
     { key: 'Videos', label: 'Cinema', desc: 'Short video reels', icon: FiPlay, style: 'bg-amber-fill text-[#1b1714]' },
     { key: 'Music', label: 'Soundwaves', desc: 'Audio & vinyl drops', icon: FiMusic, style: 'bg-vinyl text-[#fbbf24]' },
-    { key: 'Blogs', label: 'Essays', desc: 'Notes & stories', icon: FiBookOpen, style: 'bg-plum-fill text-white' }
-];
-
-const BLOG_COLORS = [
-    'bg-plum-fill text-white',
-    'bg-teal-fill text-white',
-    'bg-gradient-to-br from-[#fbbf24] to-[#fb923c] text-[#1b1714]'
+    { key: 'Blogs', label: 'Tweets & Blogs', desc: 'Short tweets & blogs', icon: FiBookOpen, style: 'bg-plum-fill text-white' }
 ];
 
 export default function Explore() {
@@ -211,7 +205,7 @@ export default function Explore() {
                                 onKeyDown={(e) => e.key === 'Enter' && setSelectedPost(post)}
                                 className={`break-inside-avoid rounded-[26px] overflow-hidden border-2 transition-transform hover:-translate-y-1 card-shadow cursor-pointer ${
                                     isBlog
-                                        ? `${BLOG_COLORS[post.id % BLOG_COLORS.length]} border-transparent p-5 space-y-4`
+                                        ? 'bg-surface text-ink border-line hover:border-ink/25 p-4 space-y-3'
                                         : isAudio
                                             ? 'bg-vinyl text-[#faf5eb] border-vinyl-border p-5 space-y-3'
                                             : 'bg-surface border-line'
@@ -219,10 +213,16 @@ export default function Explore() {
                             >
                                 {isBlog ? (
                                     <>
-                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider opacity-80">
-                                            <FiBookOpen className="w-3.5 h-3.5" /> Essay
-                                        </span>
-                                        <p className="font-display font-bold text-base leading-snug whitespace-pre-wrap line-clamp-6">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-2 min-w-0">
+                                                <Avatar src={post.User?.profilePic} name={post.User?.username} size="xs" />
+                                                <span className="text-xs font-bold text-ink truncate">@{post.User?.username}</span>
+                                            </span>
+                                            <span className="px-2 py-0.5 rounded-full bg-plum-soft text-plum text-[10px] font-bold shrink-0">
+                                                {(post.caption || '').length > 280 ? 'Blog' : 'Tweet'}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm text-ink leading-relaxed whitespace-pre-wrap line-clamp-6">
                                             {post.caption}
                                         </p>
                                     </>
@@ -263,7 +263,7 @@ export default function Explore() {
                                     </>
                                 )}
 
-                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isBlog || isAudio ? `pt-2 border-t ${BLOG_COLORS[post.id % BLOG_COLORS.length].includes('text-[#1b1714]') && isBlog ? 'border-black/15' : 'border-white/15'}` : 'px-4 py-3 mt-1'}`}>
+                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isAudio ? 'pt-2 border-t border-white/15' : isBlog ? 'pt-2 border-t border-line/70 text-muted' : 'px-4 py-3 mt-1'}`}>
                                     <span className="inline-flex items-center gap-2 min-w-0">
                                         <Avatar src={post.User?.profilePic} name={post.User?.username} size="xs" />
                                         <span className="truncate">@{post.User?.username}</span>

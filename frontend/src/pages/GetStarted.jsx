@@ -17,8 +17,8 @@ import BrandLogo from '../components/ui/BrandLogo';
 const DECK = [
     {
         icon: FiBookOpen,
-        title: 'Editorial Essays',
-        desc: 'Write bold note-card blogs designed to be read—not buried under photo crops.',
+        title: 'Tweets & Blogs',
+        desc: 'Post crisp X-style tweets or longer blogs with stance debates built in.',
         bg: 'bg-plum-fill text-white'
     },
     {
@@ -95,7 +95,7 @@ export default function GetStarted() {
                         </h1>
 
                         <p className="text-base sm:text-lg text-muted max-w-lg leading-relaxed">
-                            Built around bento storytelling, vinyl audio rooms, essay posters, theater cinema,
+                            Built around bento storytelling, vinyl audio rooms, X-style tweets & blogs, theater reels,
                             real-time chat rooms, and AI brainstorming—crafted from scratch as Samvaad.
                         </p>
 
@@ -139,7 +139,7 @@ export default function GetStarted() {
                         {/* Quote Poster Card */}
                         <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-plum-fill text-white p-5 sticker-shadow rotate-2 flex flex-col justify-between min-h-[160px]">
                             <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/75">
-                                Essay Card
+                                Tweet / Blog
                             </span>
                             <p className="font-display text-lg font-bold leading-snug mt-3">
                                 “Good UI feels like a cozy café where ideas bounce off the walls.”

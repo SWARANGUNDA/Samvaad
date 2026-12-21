@@ -71,7 +71,7 @@ export default function Login() {
                                 Pick up the conversation right where it sparked.
                             </h2>
                             <p className="text-sm text-white/90 leading-relaxed">
-                                Your essays, spinning tracks, cinema queue, and live rooms are waiting.
+                                Your tweets, blogs, spinning tracks, reels, and live rooms are waiting.
                             </p>
                         </div>
                         <div className="rounded-2xl bg-white/15 backdrop-blur-sm p-3.5 text-xs font-semibold">

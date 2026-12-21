@@ -187,11 +187,11 @@ export default function DialogueDrawer({
                     </div>
                 </div>
 
-                {/* Quoted Full Topic / Essay */}
+                {/* Quoted Full Topic / Blog */}
                 {post.caption && (
                     <div className="px-5 py-3.5 border-b border-line bg-amber-soft/50 text-sm text-ink max-h-40 overflow-y-auto shrink-0">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber block mb-1">
-                            {post.category === 'blog' ? 'Full Essay' : 'Topic Spark'}
+                            {post.category === 'blog' ? ((post.caption || '').length > 280 ? 'Full Blog' : 'Original Tweet') : 'Topic Spark'}
                         </span>
                         <p className="whitespace-pre-wrap leading-relaxed font-medium">{post.caption}</p>
                     </div>

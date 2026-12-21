@@ -29,7 +29,7 @@ const VIBES = [
     { key: 'Photos', label: 'Visuals', active: 'bg-accent-fill text-white border-accent-fill' },
     { key: 'Videos', label: 'Reels', active: 'bg-amber-fill text-[#1b1714] border-amber-fill' },
     { key: 'Music', label: 'Soundwaves', active: 'bg-vinyl text-[#fbbf24] border-vinyl-border' },
-    { key: 'Blogs', label: 'Essays', active: 'bg-plum-fill text-white border-plum-fill' }
+    { key: 'Blogs', label: 'Tweets & Blogs', active: 'bg-plum-fill text-white border-plum-fill' }
 ];
 
 function getGreeting() {
@@ -128,7 +128,7 @@ export default function Feed() {
     const visualPosts = posts.filter((p) => p.category === 'post' && p.mediaType !== 'video' && p.mediaType !== 'audio' && p.mediaUrl);
     const videoPosts = posts.filter((p) => p.category === 'video' || p.mediaType === 'video');
     const audioPosts = posts.filter((p) => p.category === 'music' || p.mediaType === 'audio');
-    const essayPosts = posts.filter((p) => p.category === 'blog' && !p.mediaUrl);
+    const blogPosts = posts.filter((p) => p.category === 'blog' && !p.mediaUrl);
 
     return (
         <div className="max-w-[1380px] mx-auto px-3 sm:px-6 pt-4 space-y-8">
@@ -162,7 +162,7 @@ export default function Feed() {
                         <div className="flex items-center gap-3 min-w-0">
                             <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="sm" />
                             <span className="text-sm font-semibold text-muted truncate">
-                                Drop a photo, reel, vinyl track, or bold essay...
+                                Drop a photo, reel, vinyl track, or tweet / blog...
                             </span>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -176,7 +176,7 @@ export default function Feed() {
                                 <FiMusic className="w-3 h-3" /> Track
                             </span>
                             <span className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-plum-soft text-plum text-[11px] font-extrabold items-center gap-1">
-                                <FiBookOpen className="w-3 h-3" /> Essay
+                                <FiBookOpen className="w-3 h-3" /> Tweet / Blog
                             </span>
                         </div>
                     </button>
@@ -288,7 +288,7 @@ export default function Feed() {
                 <EmptyState
                     icon={<FiCompass />}
                     title={`Quiet in ${activeTab === 'For You' ? 'the Lounge' : activeTab} right now`}
-                    description="Start the conversation by dropping your first visual story, reel, vinyl track, or essay."
+                    description="Start the conversation by dropping your first visual story, reel, vinyl track, or tweet."
                     actionLabel="Drop something"
                     onAction={() => setCreateOpen(true)}
                 />
@@ -393,18 +393,18 @@ export default function Feed() {
                         </section>
                     )}
 
-                    {/* Shelf 5: Essays & Stance Debates */}
-                    {essayPosts.length > 0 && (
+                    {/* Shelf 5: Tweets & Blogs */}
+                    {blogPosts.length > 0 && (
                         <section className="space-y-4">
                             <SectionHeading
-                                badge={<><FiBookOpen className="w-3 h-3" /> Debates & Notes</>}
+                                badge={<><FiBookOpen className="w-3 h-3" /> Tweets & Blogs</>}
                                 badgeClass="bg-plum-soft text-plum"
-                                title="Essays & Open Takes"
-                                actionLabel="All essays"
+                                title="Tweets & Open Takes"
+                                actionLabel="All tweets & blogs"
                                 onAction={() => setActiveTab('Blogs')}
                             />
                             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-                                {essayPosts.slice(0, 6).map((post) => (
+                                {blogPosts.slice(0, 6).map((post) => (
                                     <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
                                 ))}
                             </div>

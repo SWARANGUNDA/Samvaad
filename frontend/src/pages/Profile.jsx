@@ -6,7 +6,6 @@ import {
     FiLock,
     FiZap,
     FiStar,
-    FiBookOpen,
     FiMusic,
     FiPlay,
     FiGrid
@@ -153,7 +152,7 @@ export default function Profile() {
         ['post', 'Visuals'],
         ['video', 'Cinema'],
         ['music', 'Tracks'],
-        ['blog', 'Essays'],
+        ['blog', 'Tweets & Blogs'],
         ...(isOwn ? [['vault', 'Vault']] : [])
     ];
 
@@ -302,15 +301,18 @@ export default function Profile() {
                                 type="button"
                                 onClick={() => setSelectedPost(post)}
                                 className={`break-inside-avoid w-full rounded-[26px] overflow-hidden border-2 text-left card-shadow transition hover:-translate-y-1 ${
-                                    isBlog ? 'bg-plum-fill text-white border-transparent p-5' : isAudio ? 'bg-vinyl text-white border-vinyl-border p-5' : 'bg-surface border-line text-ink'
+                                    isBlog ? 'bg-surface text-ink border-line p-5' : isAudio ? 'bg-vinyl text-white border-vinyl-border p-5' : 'bg-surface border-line text-ink'
                                 }`}
                             >
                                 {isBlog ? (
-                                    <div className="space-y-3">
-                                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase opacity-80">
-                                            <FiBookOpen className="w-3.5 h-3.5" /> Essay
-                                        </span>
-                                        <p className="font-display font-bold text-base leading-snug line-clamp-6 whitespace-pre-wrap">{post.caption}</p>
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-muted">@{profile.username}</span>
+                                            <span className="px-2 py-0.5 rounded-full bg-plum-soft text-plum text-[10px] font-bold">
+                                                {(post.caption || '').length > 280 ? 'Blog' : 'Tweet'}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm text-ink leading-relaxed line-clamp-6 whitespace-pre-wrap">{post.caption}</p>
                                     </div>
                                 ) : isAudio ? (
                                     <div className="flex items-center gap-3">
@@ -339,7 +341,7 @@ export default function Profile() {
                                         {post.caption && <p className="px-4 pt-3 text-sm font-medium text-ink line-clamp-2">{post.caption}</p>}
                                     </>
                                 )}
-                                <div className={`flex items-center gap-3 text-xs font-bold opacity-80 ${isBlog || isAudio ? 'mt-4 pt-3 border-t border-white/15' : 'px-4 py-3'}`}>
+                                <div className={`flex items-center gap-3 text-xs font-bold ${isAudio ? 'mt-4 pt-3 border-t border-white/15 opacity-80' : isBlog ? 'mt-3 pt-2.5 border-t border-line/70 text-muted' : 'px-4 py-3 opacity-80'}`}>
                                     <span className="inline-flex items-center gap-1"><FiZap className="w-3.5 h-3.5" /> {formatCount(post.likesCount)}</span>
                                     <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3.5 h-3.5" /> {formatCount(post.commentsCount)}</span>
                                 </div>

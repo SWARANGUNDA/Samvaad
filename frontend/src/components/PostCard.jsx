@@ -3,16 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
     FiZap,
     FiMessageSquare,
-    FiShare2,
-    FiStar,
+    FiRepeat,
+    FiBookmark,
+    FiEye,
     FiMoreHorizontal,
     FiTrash2,
     FiEdit2,
     FiMusic,
     FiPlay,
-    FiBookOpen,
     FiCheck,
-    FiX
+    FiX,
+    FiShare2,
+    FiStar
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatRelativeTime, formatCount } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -24,12 +26,25 @@ import LikesModal from './LikesModal';
 import ShareModal from './ShareModal';
 import DialogueDrawer from './DialogueDrawer';
 
-const BLOG_THEMES = [
-    'bg-plum-fill text-white',
-    'bg-teal-fill text-white',
-    'bg-gradient-to-br from-[#fbbf24] via-[#f59e0b] to-[#fb923c] text-[#1b1714]',
-    'bg-gradient-to-br from-[#231942] via-[#5e548e] to-[#6d28d9] text-white'
-];
+/**
+ * Renders plain text with clickable-looking X-style #hashtag and @mention highlights (XSS-safe).
+ */
+function TweetText({ text = '' }) {
+    const parts = text.split(/(#[a-zA-Z0-9_]+|@[a-zA-Z0-9_]+)/g);
+    return (
+        <>
+            {parts.map((part, idx) =>
+                /^(#|@)[a-zA-Z0-9_]+$/.test(part) ? (
+                    <span key={idx} className="text-teal font-semibold">
+                        {part}
+                    </span>
+                ) : (
+                    <span key={idx}>{part}</span>
+                )
+            )}
+        </>
+    );
+}
 
 export default function PostCard({ post: initialPost, onDeleted, onUpdated, onOpenDetail }) {
     const { user } = useAuth();
@@ -49,6 +64,7 @@ export default function PostCard({ post: initialPost, onDeleted, onUpdated, onOp
     const [showShare, setShowShare] = useState(false);
     const [playingAudio, setPlayingAudio] = useState(false);
     const [mediaTime, setMediaTime] = useState(0);
+    const [expanded, setExpanded] = useState(false);
 
     const viewTrackedRef = useRef(false);
     const cardRef = useRef(null);
@@ -176,10 +192,9 @@ export default function PostCard({ post: initialPost, onDeleted, onUpdated, onOp
     };
 
     const rawText = post.caption || '';
-    const isLongEssay = rawText.length > 200 || rawText.split('\n').length > 4;
-    const readMinutes = Math.max(1, Math.ceil((rawText.split(/\s+/).length) / 140));
-    const blogTheme = BLOG_THEMES[(post.id || 0) % BLOG_THEMES.length];
-    const isLightBlog = blogTheme.includes('text-[#1b1714]');
+    const isLongBlog = rawText.length > 280 || rawText.split('\n').length > 5;
+    const postTypeLabel = rawText.length > 280 ? 'Blog' : 'Tweet';
+    const isLightBlog = false;
 
     const OwnerMenu = ({ dark = false }) => isOwner && (
         <div className="relative shrink-0">
@@ -320,49 +335,111 @@ export default function PostCard({ post: initialPost, onDeleted, onUpdated, onOp
         </form>
     );
 
-    // 1. ESSAY / DEBATE POSTER CARD — Uniform capped height, opens full essay in DialogueDrawer
+    // 1. X-STYLE TWEET / BLOG CARD — Clean crisp surface, avatar + @handle, highlighted #tags/@mentions, horizontal metrics
     if (isBlog) {
         return (
             <article
                 ref={cardRef}
-                className={`rounded-[28px] p-5 sm:p-6 border-2 border-black/5 card-shadow flex flex-col justify-between gap-4 h-full min-h-[270px] ${blogTheme}`}
+                className="rounded-[24px] bg-surface border border-line hover:border-ink/25 p-5 card-shadow flex flex-col justify-between gap-3.5 h-full transition-colors"
             >
-                <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/15 text-[10px] font-extrabold uppercase tracking-wider">
-                        <FiBookOpen className="w-3.5 h-3.5" /> Essay · {readMinutes} min
-                    </span>
-                    <OwnerMenu dark={!isLightBlog} />
+                <div className="space-y-3">
+                    {/* X-style Author Header */}
+                    <div className="flex items-start justify-between gap-3">
+                        <Link to={`/profile/${post.User?.id || post.userId}`} className="flex items-center gap-3 min-w-0 group">
+                            <Avatar src={post.User?.profilePic} name={post.User?.fullname || post.User?.username} size="md" className="rounded-full" />
+                            <div className="min-w-0 leading-tight">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-sm font-bold text-ink truncate group-hover:underline">
+                                        {post.User?.fullname || post.User?.username}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-plum-soft text-plum shrink-0">
+                                        {postTypeLabel}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-muted truncate mt-0.5">
+                                    @{post.User?.username} · {formatRelativeTime(post.createdAt)}
+                                </p>
+                            </div>
+                        </Link>
+                        <OwnerMenu />
+                    </div>
+
+                    {/* Body */}
+                    {editing ? (
+                        <EditForm />
+                    ) : (
+                        <div className="space-y-1.5">
+                            <p
+                                onClick={() => setShowDialogue(true)}
+                                className={`text-[15px] text-ink leading-[1.55] whitespace-pre-wrap cursor-pointer ${
+                                    !expanded && isLongBlog ? 'line-clamp-5' : ''
+                                }`}
+                            >
+                                <TweetText text={rawText} />
+                            </p>
+                            {isLongBlog && (
+                                <button
+                                    type="button"
+                                    onClick={() => setExpanded((v) => !v)}
+                                    className="text-xs font-bold text-teal hover:underline"
+                                >
+                                    {expanded ? 'Show less' : 'Show more'}
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
 
-                {editing ? (
-                    <EditForm />
-                ) : (
-                    <div className="flex-1 space-y-2.5">
-                        <p
-                            onClick={() => setShowDialogue(true)}
-                            className="font-display font-bold text-base sm:text-lg leading-snug whitespace-pre-wrap line-clamp-5 cursor-pointer"
-                        >
-                            {rawText}
-                        </p>
-                        {isLongEssay && (
-                            <button
-                                type="button"
-                                onClick={() => setShowDialogue(true)}
-                                className="text-xs font-extrabold underline underline-offset-4 opacity-90 hover:opacity-100"
-                            >
-                                Read full essay & debate →
-                            </button>
-                        )}
-                    </div>
-                )}
+                {/* X-style Horizontal Action Row */}
+                <div className="pt-2.5 border-t border-line/70 flex items-center justify-between text-muted">
+                    <button
+                        type="button"
+                        onClick={() => setShowDialogue(true)}
+                        title="Reply / Discuss"
+                        className="inline-flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-full text-xs font-semibold hover:bg-teal-soft hover:text-teal transition"
+                    >
+                        <FiMessageSquare className="w-4 h-4" />
+                        <span>{formatCount(post.commentsCount)}</span>
+                    </button>
 
-                <div className="space-y-3">
-                    <Link to={`/profile/${post.User?.id || post.userId}`} className="inline-flex items-center gap-2.5 group">
-                        <Avatar src={post.User?.profilePic} name={post.User?.username} size="xs" />
-                        <span className="text-xs font-bold group-hover:underline">@{post.User?.username}</span>
-                        <span className="text-[11px] opacity-75">· {formatRelativeTime(post.createdAt)}</span>
-                    </Link>
-                    <ReactionBar darkBg={!isLightBlog} />
+                    <button
+                        type="button"
+                        onClick={() => setShowShare(true)}
+                        title="Repost / Share"
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-semibold hover:bg-amber-soft hover:text-amber transition"
+                    >
+                        <FiRepeat className="w-4 h-4" />
+                        <span>{formatCount(post.sharesCount)}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleSpark}
+                        title={post.isLiked ? 'Remove Spark' : 'Spark'}
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-semibold transition ${
+                            post.isLiked ? 'text-accent bg-accent-soft' : 'hover:bg-accent-soft hover:text-accent'
+                        }`}
+                    >
+                        <FiZap className={`w-4 h-4 ${post.isLiked ? 'fill-current' : ''}`} />
+                        <span>{formatCount(post.likesCount)}</span>
+                    </button>
+
+                    <span className="inline-flex items-center gap-1 text-xs font-medium" title="Views">
+                        <FiEye className="w-4 h-4" />
+                        {formatCount(post.viewsCount)}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={handleCollect}
+                        aria-label={post.isSaved ? 'Remove bookmark' : 'Bookmark'}
+                        title={post.isSaved ? 'Saved' : 'Bookmark'}
+                        className={`p-1.5 -mr-1.5 rounded-full transition ${
+                            post.isSaved ? 'text-plum bg-plum-soft' : 'hover:bg-plum-soft hover:text-plum'
+                        }`}
+                    >
+                        <FiBookmark className={`w-4 h-4 ${post.isSaved ? 'fill-current' : ''}`} />
+                    </button>
                 </div>
 
                 {showDialogue && <DialogueDrawer post={post} onClose={() => setShowDialogue(false)} onCountChange={(cnt) => setPost((p) => ({ ...p, commentsCount: cnt }))} />}

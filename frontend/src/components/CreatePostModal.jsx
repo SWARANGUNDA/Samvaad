@@ -12,7 +12,7 @@ const CATEGORIES = [
     { key: 'post', label: 'Photo', icon: FiImage, accept: 'image/*' },
     { key: 'video', label: 'Reel', icon: FiVideo, accept: 'video/*' },
     { key: 'music', label: 'Music', icon: FiMusic, accept: 'audio/*' },
-    { key: 'blog', label: 'Blog', icon: FiFileText, accept: 'image/*' }
+    { key: 'blog', label: 'Tweet / Blog', icon: FiFileText, accept: 'image/*' }
 ];
 
 export function CreatePostForm({ onSuccess, onCancel }) {
@@ -221,7 +221,7 @@ export function CreatePostForm({ onSuccess, onCancel }) {
                         maxLength={2200}
                         placeholder={
                             category === 'blog'
-                                ? 'Share a thought, mini-essay, or story with the Samvaad community...'
+                                ? 'What is happening? Share a quick tweet or a longer blog post...'
                                 : 'Add a caption, context, or #hashtags...'
                         }
                         className="w-full px-4 py-3 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm border border-transparent focus:border-accent focus:bg-surface outline-none resize-none transition"

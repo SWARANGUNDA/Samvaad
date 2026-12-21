@@ -123,8 +123,11 @@ export default function PostDetailModal({ post: initialPost, onClose, onUpdated,
                 {/* Media Pane */}
                 <div className="md:col-span-7 bg-black/95 flex items-center justify-center min-h-[260px] max-h-[45vh] md:max-h-[88vh] overflow-hidden">
                     {isBlog ? (
-                        <div className="w-full h-full p-8 bg-plum-fill text-white flex items-center overflow-y-auto">
-                            <p className="text-base sm:text-lg font-display font-semibold leading-relaxed whitespace-pre-wrap">{post.caption}</p>
+                        <div className="w-full h-full p-8 bg-surface text-ink flex flex-col justify-center gap-4 overflow-y-auto">
+                            <span className="inline-flex w-fit px-2.5 py-0.5 rounded-full bg-plum-soft text-plum text-[11px] font-bold">
+                                {(post.caption || '').length > 280 ? 'Blog' : 'Tweet'}
+                            </span>
+                            <p className="text-lg sm:text-xl leading-relaxed whitespace-pre-wrap">{post.caption}</p>
                         </div>
                     ) : isAudio ? (
                         <div className="w-full h-full p-8 bg-vinyl text-[#faf5eb] flex flex-col items-center justify-center gap-5">
