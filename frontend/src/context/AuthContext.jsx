@@ -49,6 +49,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         localStorage.removeItem('searchHistory');
+        window.dispatchEvent(new CustomEvent('samvaad:logout'));
         setToken(null);
         setUser(null);
         setLoading(false);

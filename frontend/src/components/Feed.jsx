@@ -12,10 +12,12 @@ import {
     FiSliders,
     FiRadio,
     FiUsers,
-    FiPlay
+    FiPlay,
+    FiPause
 } from 'react-icons/fi';
 import { apiFetch } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { useMusic, getAlbumGradient } from '../context/MusicContext';
 import PostCard from './PostCard';
 import PostDetailModal from './PostDetailModal';
 import CreatePostModal from './CreatePostModal';
@@ -65,6 +67,7 @@ function SectionHeading({ badge, badgeClass, title, actionLabel, onAction }) {
 
 export default function Feed() {
     const { user } = useAuth();
+    const music = useMusic();
     const navigate = useNavigate();
 
     const [activeTab, setActiveTab] = useState('For You');
@@ -375,20 +378,50 @@ export default function Feed() {
                         </section>
                     )}
 
-                    {/* Shelf 4: Vinyl Soundwaves */}
+                    {/* Shelf 4: Spotify-Style Music Album Shelf */}
                     {audioPosts.length > 0 && (
                         <section className="space-y-4">
                             <SectionHeading
-                                badge={<><FiMusic className="w-3 h-3" /> Listening Room</>}
-                                badgeClass="bg-teal-soft text-teal"
-                                title="Vinyl Soundwaves"
-                                actionLabel="All tracks"
-                                onAction={() => setActiveTab('Music')}
+                                badge={<><FiMusic className="w-3 h-3" /> Music</>}
+                                badgeClass="bg-[#1db954]/15 text-[#0f7a37] dark:text-[#1db954]"
+                                title="Stream Soundwaves"
+                                actionLabel="Open Music Player"
+                                onAction={() => navigate('/music')}
                             />
-                            <div className="grid md:grid-cols-2 gap-5 items-stretch">
-                                {audioPosts.slice(0, 4).map((post) => (
-                                    <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
-                                ))}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                                {audioPosts.slice(0, 6).map((track) => {
+                                    const isCurrent = music?.currentTrack?.id === track.id;
+                                    const isThisPlaying = isCurrent && music?.isPlaying;
+                                    return (
+                                        <div
+                                            key={track.id}
+                                            onClick={() => music?.playTrack(track, audioPosts)}
+                                            role="button"
+                                            tabIndex={0}
+                                            onKeyDown={(e) => e.key === 'Enter' && music?.playTrack(track, audioPosts)}
+                                            className="group rounded-2xl bg-surface hover:bg-subtle border border-line p-3 transition card-shadow space-y-2.5"
+                                        >
+                                            <div className={`relative aspect-square rounded-xl bg-gradient-to-br ${getAlbumGradient(track.id)} flex items-center justify-center shadow-md`}>
+                                                <FiMusic className="w-9 h-9 text-white/85" />
+                                                <span
+                                                    className={`absolute bottom-2 right-2 w-10 h-10 rounded-full bg-[#1db954] text-black flex items-center justify-center shadow-lg transition-all ${
+                                                        isThisPlaying
+                                                            ? 'opacity-100 translate-y-0'
+                                                            : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0'
+                                                    }`}
+                                                >
+                                                    {isThisPlaying ? <FiPause className="w-4 h-4 fill-current" /> : <FiPlay className="w-4 h-4 fill-current ml-0.5" />}
+                                                </span>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className={`text-sm font-bold truncate ${isCurrent ? 'text-[#1db954]' : 'text-ink'}`}>
+                                                    {track.songTitle || 'Untitled Track'}
+                                                </p>
+                                                <p className="text-xs text-muted truncate">@{track.User?.username}</p>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </section>
                     )}
@@ -411,9 +444,42 @@ export default function Feed() {
                         </section>
                     )}
                 </div>
+            ) : activeTab === 'Music' ? (
+                <div className="space-y-5">
+                    <div className="flex justify-end">
+                        <Button variant="teal" size="sm" onClick={() => navigate('/music')}>
+                            <FiMusic className="w-4 h-4" /> Open Full Player
+                        </Button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                        {posts.map((track) => {
+                            const isCurrent = music?.currentTrack?.id === track.id;
+                            const isThisPlaying = isCurrent && music?.isPlaying;
+                            return (
+                                <div
+                                    key={track.id}
+                                    onClick={() => music?.playTrack(track, posts)}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => e.key === 'Enter' && music?.playTrack(track, posts)}
+                                    className="group rounded-2xl bg-surface hover:bg-subtle border border-line p-3 transition card-shadow space-y-2.5"
+                                >
+                                    <div className={`relative aspect-square rounded-xl bg-gradient-to-br ${getAlbumGradient(track.id)} flex items-center justify-center shadow-md`}>
+                                        <FiMusic className="w-9 h-9 text-white/85" />
+                                        <span className={`absolute bottom-2 right-2 w-10 h-10 rounded-full bg-[#1db954] text-black flex items-center justify-center shadow-lg transition-all ${isThisPlaying ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                                            {isThisPlaying ? <FiPause className="w-4 h-4 fill-current" /> : <FiPlay className="w-4 h-4 fill-current ml-0.5" />}
+                                        </span>
+                                    </div>
+                                    <p className={`text-sm font-bold truncate ${isCurrent ? 'text-[#1db954]' : 'text-ink'}`}>{track.songTitle || 'Untitled'}</p>
+                                    <p className="text-xs text-muted truncate">@{track.User?.username}</p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
             ) : (
                 /* Filtered Single-Format Clean Grid */
-                <div className={`grid gap-5 items-stretch ${activeTab === 'Videos' || activeTab === 'Music' ? 'md:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+                <div className={`grid gap-5 items-stretch ${activeTab === 'Videos' ? 'md:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
                     {posts.map((post) => (
                         <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
                     ))}

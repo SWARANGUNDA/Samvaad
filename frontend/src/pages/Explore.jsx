@@ -5,12 +5,14 @@ import {
     FiZap,
     FiMessageSquare,
     FiPlay,
+    FiPause,
     FiMusic,
     FiBookOpen,
     FiCompass,
     FiImage
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatCount } from '../config/api';
+import { useMusic, getAlbumGradient } from '../context/MusicContext';
 import PostDetailModal from '../components/PostDetailModal';
 import Avatar from '../components/ui/Avatar';
 import FollowButton from '../components/ui/FollowButton';
@@ -21,11 +23,12 @@ const TOPICS = [
     { key: 'For You', label: 'All Vibes', desc: 'Everything trending', icon: FiCompass, style: 'bg-ink text-canvas' },
     { key: 'Photos', label: 'Visuals', desc: 'Photography & art', icon: FiImage, style: 'bg-accent-fill text-white' },
     { key: 'Videos', label: 'Cinema', desc: 'Short video reels', icon: FiPlay, style: 'bg-amber-fill text-[#1b1714]' },
-    { key: 'Music', label: 'Soundwaves', desc: 'Audio & vinyl drops', icon: FiMusic, style: 'bg-vinyl text-[#fbbf24]' },
+    { key: 'Music', label: 'Music', desc: 'Streaming tracks', icon: FiMusic, style: 'bg-[#1db954] text-black' },
     { key: 'Blogs', label: 'Tweets & Blogs', desc: 'Short tweets & blogs', icon: FiBookOpen, style: 'bg-plum-fill text-white' }
 ];
 
 export default function Explore() {
+    const music = useMusic();
     const [activeCategory, setActiveCategory] = useState('For You');
     const [sort, setSort] = useState('popular');
     const [posts, setPosts] = useState([]);
@@ -195,19 +198,30 @@ export default function Explore() {
                         const isVideo = post.mediaType === 'video' || post.category === 'video';
                         const isAudio = post.mediaType === 'audio' || post.category === 'music';
                         const isBlog = post.category === 'blog' && !url;
+                        const audioQueue = posts.filter((p) => p.mediaType === 'audio' || p.category === 'music');
+                        const isCurrentTrack = isAudio && music?.currentTrack?.id === post.id;
+                        const isThisPlaying = isCurrentTrack && music?.isPlaying;
+
+                        const handleOpen = () => {
+                            if (isAudio && url) {
+                                music?.playTrack(post, audioQueue);
+                            } else {
+                                setSelectedPost(post);
+                            }
+                        };
 
                         return (
                             <article
                                 key={post.id}
-                                onClick={() => setSelectedPost(post)}
+                                onClick={handleOpen}
                                 role="button"
                                 tabIndex={0}
-                                onKeyDown={(e) => e.key === 'Enter' && setSelectedPost(post)}
-                                className={`break-inside-avoid rounded-[26px] overflow-hidden border-2 transition-transform hover:-translate-y-1 card-shadow cursor-pointer ${
+                                onKeyDown={(e) => e.key === 'Enter' && handleOpen()}
+                                className={`group break-inside-avoid rounded-[26px] overflow-hidden border-2 transition-transform hover:-translate-y-1 card-shadow cursor-pointer ${
                                     isBlog
                                         ? 'bg-surface text-ink border-line hover:border-ink/25 p-4 space-y-3'
                                         : isAudio
-                                            ? 'bg-vinyl text-[#faf5eb] border-vinyl-border p-5 space-y-3'
+                                            ? 'bg-surface text-ink border-line hover:border-[#1db954]/60 p-3.5 space-y-3'
                                             : 'bg-surface border-line'
                                 }`}
                             >
@@ -228,16 +242,24 @@ export default function Explore() {
                                     </>
                                 ) : isAudio ? (
                                     <>
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#fbbf24] to-[#7c3aed] flex items-center justify-center shrink-0">
-                                                <div className="w-4 h-4 rounded-full bg-vinyl" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="font-display font-bold text-sm truncate">{post.songTitle || 'Audio Drop'}</p>
-                                                <p className="text-[11px] text-white/65">Soundwave</p>
-                                            </div>
+                                        <div className={`relative aspect-square rounded-2xl bg-gradient-to-br ${getAlbumGradient(post.id)} flex items-center justify-center shadow-md`}>
+                                            <FiMusic className="w-12 h-12 text-white/85" />
+                                            <span
+                                                className={`absolute bottom-3 right-3 w-11 h-11 rounded-full bg-[#1db954] text-black flex items-center justify-center shadow-xl transition-all ${
+                                                    isThisPlaying
+                                                        ? 'opacity-100 translate-y-0'
+                                                        : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0'
+                                                }`}
+                                            >
+                                                {isThisPlaying ? <FiPause className="w-5 h-5 fill-current" /> : <FiPlay className="w-5 h-5 fill-current ml-0.5" />}
+                                            </span>
                                         </div>
-                                        {post.caption && <p className="text-xs text-white/80 line-clamp-2">{post.caption}</p>}
+                                        <div className="min-w-0">
+                                            <p className={`font-display font-bold text-sm truncate ${isCurrentTrack ? 'text-[#1db954]' : 'text-ink'}`}>
+                                                {post.songTitle || 'Untitled Track'}
+                                            </p>
+                                            <p className="text-xs text-muted truncate mt-0.5">{post.caption || 'Single'}</p>
+                                        </div>
                                     </>
                                 ) : (
                                     <>
@@ -263,14 +285,30 @@ export default function Explore() {
                                     </>
                                 )}
 
-                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isAudio ? 'pt-2 border-t border-white/15' : isBlog ? 'pt-2 border-t border-line/70 text-muted' : 'px-4 py-3 mt-1'}`}>
+                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isAudio ? 'pt-2 border-t border-line/70 text-muted' : isBlog ? 'pt-2 border-t border-line/70 text-muted' : 'px-4 py-3 mt-1'}`}>
                                     <span className="inline-flex items-center gap-2 min-w-0">
                                         <Avatar src={post.User?.profilePic} name={post.User?.username} size="xs" />
                                         <span className="truncate">@{post.User?.username}</span>
                                     </span>
                                     <span className="inline-flex items-center gap-2.5 shrink-0 opacity-80">
-                                        <span className="inline-flex items-center gap-1"><FiZap className="w-3 h-3" /> {formatCount(post.likesCount)}</span>
-                                        <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3 h-3" /> {formatCount(post.commentsCount)}</span>
+                                        {isAudio ? (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedPost(post);
+                                                }}
+                                                title="Track details & notes"
+                                                className="inline-flex items-center gap-1 hover:text-ink transition"
+                                            >
+                                                <FiMessageSquare className="w-3.5 h-3.5" /> {formatCount(post.commentsCount)}
+                                            </button>
+                                        ) : (
+                                            <>
+                                                <span className="inline-flex items-center gap-1"><FiZap className="w-3 h-3" /> {formatCount(post.likesCount)}</span>
+                                                <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3 h-3" /> {formatCount(post.commentsCount)}</span>
+                                            </>
+                                        )}
                                     </span>
                                 </div>
                             </article>

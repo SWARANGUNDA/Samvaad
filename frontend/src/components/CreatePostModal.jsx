@@ -15,12 +15,12 @@ const CATEGORIES = [
     { key: 'blog', label: 'Tweet / Blog', icon: FiFileText, accept: 'image/*' }
 ];
 
-export function CreatePostForm({ onSuccess, onCancel }) {
+export function CreatePostForm({ onSuccess, onCancel, defaultCategory = 'post' }) {
     const { user } = useAuth();
     const toast = useToast();
     const inputRef = useRef(null);
 
-    const [category, setCategory] = useState('post');
+    const [category, setCategory] = useState(defaultCategory);
     const [file, setFile] = useState(null);
     const [previewUrl, setPreviewUrl] = useState('');
     const [caption, setCaption] = useState('');
@@ -254,16 +254,16 @@ export function CreatePostForm({ onSuccess, onCancel }) {
     );
 }
 
-export default function CreatePostModal({ onClose, onCreated }) {
+export default function CreatePostModal({ onClose, onCreated, defaultCategory = 'post' }) {
     return (
         <Modal
             open
             onClose={onClose}
-            title="Create new post"
-            subtitle="Share a photo, reel, audio track, or blog"
+            title={defaultCategory === 'music' ? 'Upload a track' : 'Create new post'}
+            subtitle={defaultCategory === 'music' ? 'Add a song or audio clip to Samvaad Music' : 'Share a photo, reel, audio track, or tweet / blog'}
             maxWidth="max-w-xl"
         >
-            <CreatePostForm onSuccess={onCreated} onCancel={onClose} />
+            <CreatePostForm onSuccess={onCreated} onCancel={onClose} defaultCategory={defaultCategory} />
         </Modal>
     );
 }

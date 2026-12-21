@@ -5,6 +5,7 @@ import {
     FiCompass,
     FiFilm,
     FiRadio,
+    FiMusic,
     FiMessageSquare,
     FiBell,
     FiPlus,
@@ -21,6 +22,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
+import { useMusic } from '../context/MusicContext';
 import { useToast } from '../context/ToastContext';
 import BrandLogo from './ui/BrandLogo';
 import Avatar from './ui/Avatar';
@@ -31,6 +33,7 @@ const DOCK_ITEMS = [
     { to: '/', label: 'Lounge', icon: FiZap, exact: true, activeClass: 'bg-accent-fill text-white shadow-sm' },
     { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal-fill text-white shadow-sm' },
     { to: '/reels', label: 'Reels', icon: FiFilm, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
+    { to: '/music', label: 'Music', icon: FiMusic, activeClass: 'bg-[#1db954] text-black shadow-sm' },
     { to: '/parties', label: 'Parties', icon: FiRadio, activeClass: 'bg-accent-fill text-white shadow-sm' },
     { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-teal-fill text-white shadow-sm' },
     { to: '/ai', label: 'AI Lab', icon: FiCpu, activeClass: 'bg-plum-fill text-white shadow-sm' },
@@ -41,6 +44,7 @@ export default function Layout({ children }) {
     const { user, logout } = useAuth();
     const { isDark, toggleTheme } = useTheme();
     const { unreadMessages, unreadNotifications } = useSocket() || {};
+    const music = useMusic();
     const { confirm } = useToast();
     const location = useLocation();
     const navigate = useNavigate();
@@ -50,6 +54,7 @@ export default function Layout({ children }) {
     const [menuOpen, setMenuOpen] = useState(false);
 
     const isFullBleed = location.pathname.startsWith('/messages');
+    const hasPlayer = Boolean(music?.currentTrack);
     const getBadge = (key) => (key === 'messages' ? unreadMessages : 0);
 
     const handleLogout = async () => {
@@ -173,6 +178,9 @@ export default function Layout({ children }) {
                                         <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiUser className="w-4 h-4 text-accent" /> My Studio
                                         </Link>
+                                        <Link to="/parties" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
+                                            <FiRadio className="w-4 h-4 text-accent" /> Watch &amp; Listen Parties
+                                        </Link>
                                         <Link to="/history" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiClock className="w-4 h-4 text-teal" /> Activity Vault
                                         </Link>
@@ -195,7 +203,11 @@ export default function Layout({ children }) {
             </header>
 
             {/* Main Open Bento Canvas */}
-            <main className={`flex-1 min-w-0 ${isFullBleed ? 'pb-20 md:pb-4 px-2 sm:px-6' : 'pb-28 md:pb-12'}`}>
+            <main className={`flex-1 min-w-0 ${
+                isFullBleed
+                    ? `${hasPlayer ? 'pb-40 md:pb-24' : 'pb-20 md:pb-4'} px-2 sm:px-6`
+                    : `${hasPlayer ? 'pb-48 md:pb-32' : 'pb-28 md:pb-12'}`
+            }`}>
                 {children}
             </main>
 
@@ -218,8 +230,8 @@ export default function Layout({ children }) {
                 <NavLink to="/reels" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-amber-fill text-[#1b1714]' : 'text-muted hover:text-ink'}`}>
                     <FiFilm className="w-5 h-5" />
                 </NavLink>
-                <NavLink to="/parties" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-accent-fill text-white' : 'text-muted hover:text-ink'}`}>
-                    <FiRadio className="w-5 h-5" />
+                <NavLink to="/music" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-[#1db954] text-black' : 'text-muted hover:text-ink'}`}>
+                    <FiMusic className="w-5 h-5" />
                 </NavLink>
                 <NavLink to="/messages" className={({ isActive }) => `relative p-2.5 rounded-2xl transition ${isActive ? 'bg-teal-fill text-white' : 'text-muted hover:text-ink'}`}>
                     <FiMessageSquare className="w-5 h-5" />

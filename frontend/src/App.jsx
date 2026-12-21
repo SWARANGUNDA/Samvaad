@@ -4,6 +4,8 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { SocketProvider } from './context/SocketContext';
+import { MusicProvider } from './context/MusicContext';
+import SpotifyPlayerBar from './components/SpotifyPlayerBar';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
@@ -20,6 +22,7 @@ const Explore = lazy(() => import('./pages/Explore'));
 const FullView = lazy(() => import('./pages/FullView'));
 const Parties = lazy(() => import('./pages/Parties'));
 const PartyRoom = lazy(() => import('./pages/PartyRoom'));
+const Music = lazy(() => import('./pages/Music'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Create = lazy(() => import('./pages/Create'));
@@ -53,40 +56,44 @@ export default function App() {
                 <AuthProvider>
                     <ToastProvider>
                         <SocketProvider>
-                            <Router>
-                                <Suspense fallback={<PageFallback />}>
-                                    <Routes>
-                                        {/* Public Auth & Landing */}
-                                        <Route path="/get-started" element={<GetStarted />} />
-                                        <Route path="/login" element={<Login />} />
-                                        <Route path="/signup" element={<Signup />} />
-                                        <Route path="/forgot-password" element={<ForgotPassword />} />
-                                        <Route path="/reset-password" element={<ResetPassword />} />
+                            <MusicProvider>
+                                <Router>
+                                    <Suspense fallback={<PageFallback />}>
+                                        <Routes>
+                                            {/* Public Auth & Landing */}
+                                            <Route path="/get-started" element={<GetStarted />} />
+                                            <Route path="/login" element={<Login />} />
+                                            <Route path="/signup" element={<Signup />} />
+                                            <Route path="/forgot-password" element={<ForgotPassword />} />
+                                            <Route path="/reset-password" element={<ResetPassword />} />
 
-                                        {/* Core App */}
-                                        <Route path="/" element={<ProtectedLayout><Feed /></ProtectedLayout>} />
-                                        <Route path="/explore" element={<ProtectedLayout><Explore /></ProtectedLayout>} />
-                                        <Route path="/reels" element={<ProtectedRoute><FullView mode="reels" /></ProtectedRoute>} />
-                                        <Route path="/parties" element={<ProtectedLayout><Parties /></ProtectedLayout>} />
-                                        <Route path="/parties/:code" element={<ProtectedLayout><PartyRoom /></ProtectedLayout>} />
-                                        <Route path="/post/:postId" element={<ProtectedRoute><FullView mode="single" /></ProtectedRoute>} />
-                                        <Route path="/messages" element={<ProtectedLayout><Messages /></ProtectedLayout>} />
-                                        <Route path="/notifications" element={<ProtectedLayout><Notifications /></ProtectedLayout>} />
-                                        <Route path="/create" element={<ProtectedLayout><Create /></ProtectedLayout>} />
-                                        <Route path="/ai" element={<ProtectedLayout><AIStudio /></ProtectedLayout>} />
-                                        <Route path="/chatbot" element={<ProtectedLayout><AIStudio defaultTab="chat" /></ProtectedLayout>} />
-                                        <Route path="/content-ai" element={<ProtectedLayout><AIStudio defaultTab="ideas" /></ProtectedLayout>} />
-                                        <Route path="/analytics" element={<ProtectedLayout><Analytics /></ProtectedLayout>} />
-                                        <Route path="/profile" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
-                                        <Route path="/profile/:userId" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
-                                        <Route path="/settings" element={<ProtectedLayout><Settings /></ProtectedLayout>} />
-                                        <Route path="/history" element={<ProtectedLayout><History /></ProtectedLayout>} />
+                                            {/* Core App */}
+                                            <Route path="/" element={<ProtectedLayout><Feed /></ProtectedLayout>} />
+                                            <Route path="/explore" element={<ProtectedLayout><Explore /></ProtectedLayout>} />
+                                            <Route path="/reels" element={<ProtectedRoute><FullView mode="reels" /></ProtectedRoute>} />
+                                            <Route path="/music" element={<ProtectedLayout><Music /></ProtectedLayout>} />
+                                            <Route path="/parties" element={<ProtectedLayout><Parties /></ProtectedLayout>} />
+                                            <Route path="/parties/:code" element={<ProtectedLayout><PartyRoom /></ProtectedLayout>} />
+                                            <Route path="/post/:postId" element={<ProtectedRoute><FullView mode="single" /></ProtectedRoute>} />
+                                            <Route path="/messages" element={<ProtectedLayout><Messages /></ProtectedLayout>} />
+                                            <Route path="/notifications" element={<ProtectedLayout><Notifications /></ProtectedLayout>} />
+                                            <Route path="/create" element={<ProtectedLayout><Create /></ProtectedLayout>} />
+                                            <Route path="/ai" element={<ProtectedLayout><AIStudio /></ProtectedLayout>} />
+                                            <Route path="/chatbot" element={<ProtectedLayout><AIStudio defaultTab="chat" /></ProtectedLayout>} />
+                                            <Route path="/content-ai" element={<ProtectedLayout><AIStudio defaultTab="ideas" /></ProtectedLayout>} />
+                                            <Route path="/analytics" element={<ProtectedLayout><Analytics /></ProtectedLayout>} />
+                                            <Route path="/profile" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
+                                            <Route path="/profile/:userId" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
+                                            <Route path="/settings" element={<ProtectedLayout><Settings /></ProtectedLayout>} />
+                                            <Route path="/history" element={<ProtectedLayout><History /></ProtectedLayout>} />
 
-                                        {/* 404 */}
-                                        <Route path="*" element={<NotFound />} />
-                                    </Routes>
-                                </Suspense>
-                            </Router>
+                                            {/* 404 */}
+                                            <Route path="*" element={<NotFound />} />
+                                        </Routes>
+                                    </Suspense>
+                                    <SpotifyPlayerBar />
+                                </Router>
+                            </MusicProvider>
                         </SocketProvider>
                     </ToastProvider>
                 </AuthProvider>
