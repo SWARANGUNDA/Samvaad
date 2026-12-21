@@ -61,12 +61,12 @@ export default function Analytics() {
     }));
 
     const statCards = [
-        { label: 'Total Views', value: summary.totalViews, icon: FiEye, tone: 'bg-sky-500/10 text-sky-500' },
-        { label: 'Likes', value: summary.totalLikes, icon: FiHeart, tone: 'bg-rose-500/10 text-rose-500' },
-        { label: 'Comments', value: summary.totalComments, icon: FiMessageCircle, tone: 'bg-indigo-500/10 text-indigo-500' },
-        { label: 'Shares', value: summary.totalShares, icon: FiSend, tone: 'bg-emerald-500/10 text-emerald-500' },
-        { label: 'Engagement', value: `${summary.engagementRate || 0}%`, icon: FiTrendingUp, tone: 'bg-amber-500/10 text-amber-500', raw: true },
-        { label: 'Posts', value: summary.totalPosts, icon: FiGrid, tone: 'bg-violet-500/10 text-violet-500' }
+        { label: 'Total Views', value: summary.totalViews, icon: FiEye, tone: 'bg-teal text-white' },
+        { label: 'Sparks', value: summary.totalLikes, icon: FiHeart, tone: 'bg-accent text-white' },
+        { label: 'Dialogues', value: summary.totalComments, icon: FiMessageCircle, tone: 'bg-plum text-white' },
+        { label: 'Passed On', value: summary.totalShares, icon: FiSend, tone: 'bg-amber text-[#1b1714]' },
+        { label: 'Pulse Rate', value: `${summary.engagementRate || 0}%`, icon: FiTrendingUp, tone: 'bg-[#1a1624] text-amber', raw: true },
+        { label: 'Works', value: summary.totalPosts, icon: FiGrid, tone: 'bg-surface text-ink border-2 border-line' }
     ];
 
     return (
@@ -114,14 +114,14 @@ export default function Analytics() {
                         {statCards.map((card) => {
                             const Icon = card.icon;
                             return (
-                                <div key={card.label} className="rounded-3xl bg-surface border border-line p-4 card-shadow">
-                                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-3 ${card.tone}`}>
+                                <div key={card.label} className={`rounded-[26px] p-4 sticker-shadow ${card.tone}`}>
+                                    <div className="w-9 h-9 rounded-xl bg-black/10 flex items-center justify-center mb-3">
                                         <Icon className="w-4 h-4" />
                                     </div>
-                                    <p className="font-display text-xl font-bold text-ink">
+                                    <p className="font-display text-2xl font-bold leading-none">
                                         {card.raw ? card.value : formatCount(card.value || 0)}
                                     </p>
-                                    <p className="text-xs text-muted mt-0.5">{card.label}</p>
+                                    <p className="text-[11px] font-extrabold uppercase tracking-wider opacity-80 mt-1.5">{card.label}</p>
                                 </div>
                             );
                         })}
@@ -138,15 +138,15 @@ export default function Analytics() {
                                         <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} />
                                         <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
                                         <Tooltip contentStyle={tooltipStyle} />
-                                        <Area type="monotone" dataKey="views" stroke="#6366f1" fill="#6366f1" fillOpacity={0.18} strokeWidth={2} />
-                                        <Area type="monotone" dataKey="likes" stroke="#e11d48" fill="#e11d48" fillOpacity={0.15} strokeWidth={2} />
+                                        <Area type="monotone" dataKey="views" stroke="#00807d" fill="#00807d" fillOpacity={0.2} strokeWidth={2.5} />
+                                        <Area type="monotone" dataKey="likes" stroke="#ff5530" fill="#ff5530" fillOpacity={0.18} strokeWidth={2.5} />
                                     </AreaChart>
                                 </ResponsiveContainer>
                             </div>
                         </div>
 
-                        <div className="rounded-3xl bg-surface border border-line p-5 card-shadow">
-                            <h2 className="text-sm font-bold text-ink mb-4">Comments & Shares</h2>
+                        <div className="rounded-3xl bg-surface border-2 border-line p-5 card-shadow">
+                            <h2 className="text-sm font-bold text-ink mb-4">Dialogues & Passed On</h2>
                             <div className="h-64">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={dailyData}>
@@ -154,8 +154,8 @@ export default function Analytics() {
                                         <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} />
                                         <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
                                         <Tooltip contentStyle={tooltipStyle} />
-                                        <Bar dataKey="comments" fill="#4f46e5" radius={[6, 6, 0, 0]} />
-                                        <Bar dataKey="shares" fill="#10b981" radius={[6, 6, 0, 0]} />
+                                        <Bar dataKey="comments" fill="#7c3aed" radius={[8, 8, 0, 0]} />
+                                        <Bar dataKey="shares" fill="#f59e0b" radius={[8, 8, 0, 0]} />
                                     </BarChart>
                                 </ResponsiveContainer>
                             </div>

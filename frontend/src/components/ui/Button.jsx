@@ -9,24 +9,26 @@ export default function Button({
     ...props
 }) {
     const variants = {
-        primary: 'bg-accent text-white hover:bg-accent-hover shadow-sm',
-        secondary: 'bg-subtle text-ink hover:bg-line/70',
-        outline: 'border border-line text-ink hover:bg-subtle',
+        primary: 'bg-accent text-white hover:bg-accent-hover sticker-shadow active:translate-y-[2px] active:shadow-none',
+        teal: 'bg-teal text-white hover:opacity-92 sticker-shadow active:translate-y-[2px] active:shadow-none',
+        plum: 'bg-plum text-white hover:opacity-92 sticker-shadow active:translate-y-[2px] active:shadow-none',
+        secondary: 'bg-subtle text-ink hover:bg-line/70 border border-line/70',
+        outline: 'border-2 border-line bg-surface text-ink hover:border-accent hover:text-accent',
         ghost: 'text-muted hover:text-ink hover:bg-subtle',
-        danger: 'bg-danger text-white hover:opacity-90'
+        danger: 'bg-danger text-white hover:opacity-90 sticker-shadow'
     };
 
     const sizes = {
-        sm: 'px-3 py-1.5 text-xs rounded-lg gap-1.5',
-        md: 'px-4 py-2 text-sm rounded-xl gap-2',
-        lg: 'px-5 py-2.5 text-sm rounded-xl gap-2'
+        sm: 'px-3 py-1.5 text-xs rounded-xl gap-1.5',
+        md: 'px-4 py-2 text-sm rounded-2xl gap-2',
+        lg: 'px-6 py-3 text-sm rounded-2xl gap-2'
     };
 
     return (
         <button
             type={type}
             disabled={disabled || loading}
-            className={`inline-flex items-center justify-center font-semibold transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
+            className={`inline-flex items-center justify-center font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
             {...props}
         >
             {loading && (

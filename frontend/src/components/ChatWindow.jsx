@@ -295,8 +295,21 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                 {loading ? (
                     <Spinner size="sm" label="Loading messages..." />
                 ) : messages.length === 0 ? (
-                    <div className="text-center py-12">
-                        <p className="text-sm font-medium text-muted">No messages yet. Say hello!</p>
+                    <div className="text-center py-12 space-y-4">
+                        <p className="font-display text-lg font-bold text-ink">Start the dialogue</p>
+                        <p className="text-xs text-muted">Break the ice with a quick spark:</p>
+                        <div className="flex flex-wrap justify-center gap-2 max-w-sm mx-auto">
+                            {['Hey! What are you building?', 'Loved your latest drop!', 'Got 5 mins to catch up?'].map((starter) => (
+                                <button
+                                    key={starter}
+                                    type="button"
+                                    onClick={() => sendPayload({ text: starter })}
+                                    className="px-3.5 py-2 rounded-full bg-surface border-2 border-line hover:border-accent hover:text-accent text-xs font-bold text-ink transition"
+                                >
+                                    {starter}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 ) : (
                     messages.map((msg) => {
@@ -332,10 +345,10 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
 
                                     {msg.text && (
                                         <div
-                                            className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words ${
+                                            className={`px-4 py-2.5 rounded-2xl text-sm font-medium leading-relaxed break-words ${
                                                 isMine
-                                                    ? 'bg-accent text-white rounded-br-sm'
-                                                    : 'bg-surface border border-line text-ink rounded-bl-sm'
+                                                    ? 'bg-gradient-to-br from-accent to-[#ff7b4a] text-white rounded-br-sm sticker-shadow'
+                                                    : 'bg-surface border-2 border-line text-ink rounded-bl-sm'
                                             }`}
                                         >
                                             {msg.text}

@@ -1,11 +1,35 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FiHeart, FiMessageCircle, FiPlay, FiMusic, FiFileText, FiCompass } from 'react-icons/fi';
+import { Link } from 'react-router-dom';
+import {
+    FiSearch,
+    FiZap,
+    FiMessageSquare,
+    FiPlay,
+    FiMusic,
+    FiBookOpen,
+    FiCompass,
+    FiImage
+} from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatCount } from '../config/api';
 import PostDetailModal from '../components/PostDetailModal';
-import { EmptyState, Spinner } from '../components/ui/Feedback';
+import Avatar from '../components/ui/Avatar';
+import FollowButton from '../components/ui/FollowButton';
 import Button from '../components/ui/Button';
+import { EmptyState, Spinner } from '../components/ui/Feedback';
 
-const CATEGORIES = ['For You', 'Photos', 'Videos', 'Music', 'Blogs'];
+const TOPICS = [
+    { key: 'For You', label: 'All Vibes', desc: 'Everything trending', icon: FiCompass, style: 'bg-ink text-canvas' },
+    { key: 'Photos', label: 'Visuals', desc: 'Photography & art', icon: FiImage, style: 'bg-accent text-white' },
+    { key: 'Videos', label: 'Cinema', desc: 'Short video reels', icon: FiPlay, style: 'bg-amber text-[#1b1714]' },
+    { key: 'Music', label: 'Soundwaves', desc: 'Audio & vinyl drops', icon: FiMusic, style: 'bg-[#1a1624] text-amber' },
+    { key: 'Blogs', label: 'Essays', desc: 'Notes & stories', icon: FiBookOpen, style: 'bg-plum text-white' }
+];
+
+const BLOG_COLORS = [
+    'bg-plum text-white',
+    'bg-teal text-white',
+    'bg-gradient-to-br from-amber to-accent text-[#1b1714]'
+];
 
 export default function Explore() {
     const [activeCategory, setActiveCategory] = useState('For You');
@@ -15,28 +39,46 @@ export default function Explore() {
     const [error, setError] = useState('');
     const [selectedPost, setSelectedPost] = useState(null);
 
+    const [searchQuery, setSearchQuery] = useState('');
+    const [people, setPeople] = useState([]);
+    const [searchingPeople, setSearchingPeople] = useState(false);
+
     const loadPosts = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
-            const params = new URLSearchParams({
-                category: activeCategory,
-                sort,
-                limit: '30'
-            });
+            const params = new URLSearchParams({ category: activeCategory, sort, limit: '30' });
             const data = await apiFetch(`/posts?${params.toString()}`);
             setPosts(Array.isArray(data) ? data : []);
         } catch (err) {
-            setError(err.message || 'Could not load Explore feed');
+            setError(err.message || 'Could not load Discover mosaic');
             setPosts([]);
         } finally {
             setLoading(false);
         }
     }, [activeCategory, sort]);
 
+    useEffect(() => { loadPosts(); }, [loadPosts]);
+
     useEffect(() => {
-        loadPosts();
-    }, [loadPosts]);
+        const q = searchQuery.trim();
+        if (!q) {
+            setPeople([]);
+            return;
+        }
+        const timer = setTimeout(async () => {
+            setSearchingPeople(true);
+            try {
+                const res = await apiFetch(`/users/search?q=${encodeURIComponent(q)}`);
+                setPeople(Array.isArray(res) ? res : []);
+            } catch {
+                setPeople([]);
+            } finally {
+                setSearchingPeople(false);
+            }
+        }, 250);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
 
     const handleUpdated = (updated) => {
         setPosts((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
@@ -49,67 +91,111 @@ export default function Explore() {
     };
 
     return (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 pt-5 pb-12 space-y-7">
+            {/* Header + Inline People Search */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
                 <div>
-                    <h1 className="font-display text-2xl font-bold tracking-tight">Explore</h1>
-                    <p className="text-sm text-muted">Discover trending photos, reels, music, and stories</p>
+                    <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-teal">Curated Mosaic</p>
+                    <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight mt-1">
+                        Discover new voices
+                    </h1>
                 </div>
 
-                <div className="inline-flex p-1 rounded-xl bg-subtle border border-line self-start">
-                    {[
-                        ['popular', 'Popular'],
-                        ['recent', 'Latest']
-                    ].map(([val, label]) => (
-                        <button
-                            key={val}
-                            type="button"
-                            onClick={() => setSort(val)}
-                            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                                sort === val ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
-                            }`}
-                        >
-                            {label}
-                        </button>
-                    ))}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div className="relative sm:w-72">
+                        <FiSearch className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Find creators by name..."
+                            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-surface border-2 border-line focus:border-teal text-ink placeholder:text-muted text-sm font-medium outline-none transition"
+                        />
+                    </div>
+                    <div className="inline-flex p-1 rounded-2xl bg-subtle border-2 border-line self-start">
+                        {[['popular', 'Most Sparked'], ['recent', 'Freshest']].map(([val, label]) => (
+                            <button
+                                key={val}
+                                type="button"
+                                onClick={() => setSort(val)}
+                                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${
+                                    sort === val ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </div>
 
-            {/* Category Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                {CATEGORIES.map((cat) => (
-                    <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setActiveCategory(cat)}
-                        className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition border ${
-                            activeCategory === cat
-                                ? 'bg-accent text-white border-accent shadow-sm'
-                                : 'bg-surface text-muted border-line hover:text-ink hover:bg-subtle'
-                        }`}
-                    >
-                        {cat}
-                    </button>
-                ))}
+            {/* Live People Search Results */}
+            {searchQuery.trim() && (
+                <section className="rounded-[26px] bg-surface border-2 border-teal/40 p-4 card-shadow space-y-3">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-teal">
+                        {searchingPeople ? 'Searching creators...' : `${people.length} matching creator${people.length === 1 ? '' : 's'}`}
+                    </p>
+                    {people.length > 0 && (
+                        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            {people.map((person) => (
+                                <div key={person.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-subtle/70 border border-line">
+                                    <Link to={`/profile/${person.id}`} className="flex items-center gap-2.5 min-w-0 flex-1">
+                                        <Avatar src={person.profilePic} name={person.fullname || person.username} size="sm" />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-bold text-ink truncate">@{person.username}</p>
+                                            <p className="text-xs text-muted truncate">{person.fullname}</p>
+                                        </div>
+                                    </Link>
+                                    <FollowButton userId={person.id} initialFollowing={person.isFollowing} initialPending={person.followRequestPending} />
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            )}
+
+            {/* Vibrant Topic Deck Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {TOPICS.map((t) => {
+                    const Icon = t.icon;
+                    const active = activeCategory === t.key;
+                    return (
+                        <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => setActiveCategory(t.key)}
+                            className={`rounded-[22px] p-4 text-left transition-all border-2 ${
+                                active
+                                    ? `${t.style} border-transparent sticker-shadow -translate-y-0.5`
+                                    : 'bg-surface border-line text-ink hover:border-ink/40'
+                            }`}
+                        >
+                            <Icon className="w-5 h-5 mb-2" />
+                            <p className="font-display font-bold text-sm">{t.label}</p>
+                            <p className={`text-[11px] mt-0.5 ${active ? 'opacity-85' : 'text-muted'}`}>{t.desc}</p>
+                        </button>
+                    );
+                })}
             </div>
 
             {error && (
-                <div className="rounded-2xl bg-rose-soft border border-rose/25 px-4 py-3 text-sm text-rose flex items-center justify-between gap-3">
+                <div className="rounded-2xl bg-accent-soft border-2 border-accent/30 px-4 py-3 text-sm font-semibold text-accent flex items-center justify-between">
                     <span>{error}</span>
                     <Button size="sm" variant="outline" onClick={loadPosts}>Retry</Button>
                 </div>
             )}
 
+            {/* VARIABLE-HEIGHT MAGAZINE MASONRY (Zero IG square grid!) */}
             {loading ? (
-                <Spinner label="Loading Explore..." />
+                <Spinner label="Curating mosaic..." />
             ) : posts.length === 0 && !error ? (
                 <EmptyState
                     icon={<FiCompass />}
-                    title="Nothing here yet"
-                    description={`No ${activeCategory.toLowerCase()} posts found. Try another category or publish the first one!`}
+                    title="No drops in this vibe yet"
+                    description="Try another topic deck or publish the very first piece."
                 />
             ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
                     {posts.map((post) => {
                         const url = getMediaUrl(post.mediaUrl);
                         const isVideo = post.mediaType === 'video' || post.category === 'video';
@@ -117,58 +203,77 @@ export default function Explore() {
                         const isBlog = post.category === 'blog' && !url;
 
                         return (
-                            <button
+                            <article
                                 key={post.id}
-                                type="button"
                                 onClick={() => setSelectedPost(post)}
-                                className="group relative aspect-square rounded-2xl overflow-hidden bg-surface border border-line text-left card-shadow focus:ring-2 focus:ring-accent"
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => e.key === 'Enter' && setSelectedPost(post)}
+                                className={`break-inside-avoid rounded-[26px] overflow-hidden border-2 transition-transform hover:-translate-y-1 card-shadow cursor-pointer ${
+                                    isBlog
+                                        ? `${BLOG_COLORS[post.id % BLOG_COLORS.length]} border-transparent p-5 space-y-4`
+                                        : isAudio
+                                            ? 'bg-[#1a1624] text-[#faf5eb] border-[#312b45] p-5 space-y-3'
+                                            : 'bg-surface border-line'
+                                }`}
                             >
                                 {isBlog ? (
-                                    <div className="w-full h-full p-4 bg-gradient-to-br from-accent-soft via-subtle to-rose-soft/60 flex flex-col justify-between">
-                                        <FiFileText className="w-5 h-5 text-accent" />
-                                        <p className="text-xs sm:text-sm font-medium text-ink line-clamp-5 leading-snug">
+                                    <>
+                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider opacity-80">
+                                            <FiBookOpen className="w-3.5 h-3.5" /> Essay
+                                        </span>
+                                        <p className="font-display font-bold text-base leading-snug whitespace-pre-wrap line-clamp-6">
                                             {post.caption}
                                         </p>
-                                        <span className="text-[11px] font-semibold text-muted">@{post.User?.username}</span>
-                                    </div>
-                                ) : isAudio ? (
-                                    <div className="w-full h-full p-4 bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-rose-500/15 flex flex-col items-center justify-center text-center gap-2">
-                                        <div className="w-12 h-12 rounded-2xl bg-accent text-white flex items-center justify-center shadow">
-                                            <FiMusic className="w-6 h-6" />
-                                        </div>
-                                        <p className="text-xs font-bold text-ink line-clamp-2">
-                                            {post.songTitle || post.caption || 'Audio Track'}
-                                        </p>
-                                        <span className="text-[11px] text-muted">@{post.User?.username}</span>
-                                    </div>
-                                ) : isVideo && url ? (
-                                    <>
-                                        <video src={url} muted preload="metadata" className="w-full h-full object-cover" />
-                                        <span className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
-                                            <FiPlay className="w-3.5 h-3.5 fill-white ml-0.5" />
-                                        </span>
                                     </>
-                                ) : url ? (
-                                    <img
-                                        src={url}
-                                        alt={post.caption || 'Post'}
-                                        loading="lazy"
-                                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                    />
-                                ) : null}
+                                ) : isAudio ? (
+                                    <>
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-accent via-amber to-plum flex items-center justify-center shrink-0">
+                                                <div className="w-4 h-4 rounded-full bg-[#1a1624]" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="font-display font-bold text-sm truncate">{post.songTitle || 'Audio Drop'}</p>
+                                                <p className="text-[11px] text-white/65">Soundwave</p>
+                                            </div>
+                                        </div>
+                                        {post.caption && <p className="text-xs text-white/80 line-clamp-2">{post.caption}</p>}
+                                    </>
+                                ) : (
+                                    <>
+                                        {url && (
+                                            <div className="relative bg-black overflow-hidden">
+                                                {isVideo ? (
+                                                    <>
+                                                        <video src={url} muted preload="metadata" className="w-full max-h-80 object-cover" />
+                                                        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-accent text-white text-[10px] font-extrabold uppercase inline-flex items-center gap-1">
+                                                            <FiPlay className="w-3 h-3 fill-white" /> Cinema
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <img src={url} alt={post.caption || 'Story'} loading="lazy" className="w-full object-cover max-h-96" />
+                                                )}
+                                            </div>
+                                        )}
+                                        {post.caption && (
+                                            <p className="px-4 pt-3.5 text-sm font-medium text-ink line-clamp-3 leading-snug">
+                                                {post.caption}
+                                            </p>
+                                        )}
+                                    </>
+                                )}
 
-                                {/* Hover Overlay */}
-                                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4 text-white font-bold text-sm">
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <FiHeart className="w-4 h-4 fill-white" />
-                                        {formatCount(post.likesCount)}
+                                <div className={`flex items-center justify-between gap-2 text-xs font-bold ${isBlog || isAudio ? 'pt-2 border-t border-white/15' : 'px-4 py-3 mt-1'}`}>
+                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                        <Avatar src={post.User?.profilePic} name={post.User?.username} size="xs" />
+                                        <span className="truncate">@{post.User?.username}</span>
                                     </span>
-                                    <span className="inline-flex items-center gap-1.5">
-                                        <FiMessageCircle className="w-4 h-4 fill-white" />
-                                        {formatCount(post.commentsCount)}
+                                    <span className="inline-flex items-center gap-2.5 shrink-0 opacity-80">
+                                        <span className="inline-flex items-center gap-1"><FiZap className="w-3 h-3" /> {formatCount(post.likesCount)}</span>
+                                        <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3 h-3" /> {formatCount(post.commentsCount)}</span>
                                     </span>
                                 </div>
-                            </button>
+                            </article>
                         );
                     })}
                 </div>

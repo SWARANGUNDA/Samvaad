@@ -1,15 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
-    FiGrid,
-    FiBookmark,
     FiSettings,
-    FiMessageCircle,
+    FiMessageSquare,
     FiLock,
-    FiHeart,
-    FiPlay,
+    FiZap,
+    FiStar,
+    FiBookOpen,
     FiMusic,
-    FiFileText
+    FiPlay,
+    FiGrid
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatCount } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +20,13 @@ import FollowButton from '../components/ui/FollowButton';
 import Modal from '../components/ui/Modal';
 import PostDetailModal from '../components/PostDetailModal';
 import { Spinner, EmptyState } from '../components/ui/Feedback';
+
+const BANNERS = [
+    'from-accent via-[#ff8452] to-amber',
+    'from-teal via-[#0fa3a0] to-plum',
+    'from-plum via-[#a855f7] to-accent',
+    'from-[#1f1c2e] via-plum to-teal'
+];
 
 function ConnectionsModal({ userId, type, onClose }) {
     const [users, setUsers] = useState([]);
@@ -36,39 +43,24 @@ function ConnectionsModal({ userId, type, onClose }) {
     }, [userId, type]);
 
     return (
-        <Modal
-            open
-            onClose={onClose}
-            title={type === 'followers' ? 'Followers' : 'Following'}
-            maxWidth="max-w-sm"
-        >
-            {loading ? (
-                <Spinner size="sm" />
-            ) : error ? (
+        <Modal open onClose={onClose} title={type === 'followers' ? 'Circle' : 'Following'} maxWidth="max-w-sm">
+            {loading ? <Spinner size="sm" /> : error ? (
                 <p className="text-sm text-danger text-center py-6">{error}</p>
             ) : users.length === 0 ? (
-                <p className="text-sm text-muted text-center py-6">No users here yet.</p>
+                <p className="text-sm text-muted text-center py-6">Nobody here yet.</p>
             ) : (
                 <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                     {users.map((person) => (
                         <div key={person.id} className="flex items-center gap-3">
-                            <Link
-                                to={`/profile/${person.id}`}
-                                onClick={onClose}
-                                className="flex items-center gap-2.5 min-w-0 flex-1"
-                            >
+                            <Link to={`/profile/${person.id}`} onClick={onClose} className="flex items-center gap-2.5 min-w-0 flex-1">
                                 <Avatar src={person.profilePic} name={person.fullname || person.username} size="sm" />
                                 <div className="min-w-0">
-                                    <p className="text-sm font-semibold text-ink truncate">@{person.username}</p>
+                                    <p className="text-sm font-bold text-ink truncate">@{person.username}</p>
                                     {person.fullname && <p className="text-xs text-muted truncate">{person.fullname}</p>}
                                 </div>
                             </Link>
                             {!person.isCurrentUser && (
-                                <FollowButton
-                                    userId={person.id}
-                                    initialFollowing={person.isFollowing}
-                                    initialPending={person.followRequestPending}
-                                />
+                                <FollowButton userId={person.id} initialFollowing={person.isFollowing} initialPending={person.followRequestPending} />
                             )}
                         </div>
                     ))}
@@ -90,7 +82,7 @@ export default function Profile() {
     const [profile, setProfile] = useState(null);
     const [posts, setPosts] = useState([]);
     const [savedPosts, setSavedPosts] = useState([]);
-    const [tab, setTab] = useState('posts');
+    const [tab, setTab] = useState('all');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [selectedPost, setSelectedPost] = useState(null);
@@ -112,7 +104,7 @@ export default function Profile() {
                 setSavedPosts(Array.isArray(saved) ? saved : []);
             }
         } catch (err) {
-            setError(err.message || 'User profile could not be loaded');
+            setError(err.message || 'Studio unavailable');
             setProfile(null);
         } finally {
             setLoading(false);
@@ -120,30 +112,22 @@ export default function Profile() {
     }, [targetId, isOwn]);
 
     useEffect(() => {
-        setTab('posts');
+        setTab('all');
         loadProfile();
     }, [loadProfile]);
 
     const handleStartChat = async () => {
-        if (!profile) return;
         try {
-            const res = await apiFetch('/messages/conversations', {
-                method: 'POST',
-                body: { targetUserId: profile.id }
-            });
+            const res = await apiFetch('/messages/conversations', { method: 'POST', body: { targetUserId: profile.id } });
             navigate(`/messages?conversationId=${res.conversationId}`);
         } catch (err) {
-            toast.error(err.message || 'Could not start conversation');
+            toast.error(err.message);
         }
     };
 
     const handlePostUpdated = (updated) => {
         setPosts((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
-        setSavedPosts((prev) =>
-            updated.isSaved === false
-                ? prev.filter((p) => p.id !== updated.id)
-                : prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p))
-        );
+        setSavedPosts((prev) => updated.isSaved === false ? prev.filter((p) => p.id !== updated.id) : prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
     };
 
     const handlePostDeleted = (postId) => {
@@ -152,163 +136,161 @@ export default function Profile() {
         setProfile((p) => (p ? { ...p, postsCount: Math.max(0, (p.postsCount || 1) - 1) } : p));
     };
 
-    if (loading) {
-        return <div className="py-16"><Spinner size="lg" label="Loading profile..." /></div>;
-    }
-
+    if (loading) return <div className="py-20"><Spinner size="lg" label="Opening studio..." /></div>;
     if (error || !profile) {
         return (
             <div className="max-w-lg mx-auto px-4 py-16">
-                <EmptyState
-                    icon={<FiGrid />}
-                    title="Profile unavailable"
-                    description={error || 'This account does not exist.'}
-                    actionLabel="Back to Feed"
-                    onAction={() => navigate('/')}
-                />
+                <EmptyState icon={<FiGrid />} title="Studio unavailable" description={error || 'This creator does not exist.'} actionLabel="Back to Lounge" onAction={() => navigate('/')} />
             </div>
         );
     }
 
+    const banner = BANNERS[profile.id % BANNERS.length];
     const isPrivateLocked = profile.isPrivate && !isOwn && !profile.isFollowing;
-    const gridPosts = tab === 'saved' ? savedPosts : posts;
+
+    const filterTabs = [
+        ['all', 'All Works'],
+        ['post', 'Visuals'],
+        ['video', 'Cinema'],
+        ['music', 'Tracks'],
+        ['blog', 'Essays'],
+        ...(isOwn ? [['vault', 'Vault']] : [])
+    ];
+
+    const displayed = tab === 'vault'
+        ? savedPosts
+        : tab === 'all'
+            ? posts
+            : posts.filter((p) => p.category === tab);
 
     return (
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-12 space-y-6">
-            {/* Profile Hero Card */}
-            <section className="rounded-3xl bg-surface border border-line p-6 sm:p-8 card-shadow">
-                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-                    <Avatar
-                        src={profile.profilePic}
-                        name={profile.fullname || profile.username}
-                        size="2xl"
-                    />
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-5 pb-12 space-y-6">
+            {/* CREATOR STUDIO BANNER CARD — Zero IG circle-grid clone */}
+            <section className="rounded-[32px] bg-surface border-2 border-line overflow-hidden card-shadow">
+                <div className={`h-32 sm:h-40 bg-gradient-to-r ${banner} relative`}>
+                    <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(white 1.5px, transparent 1.5px)', backgroundSize: '18px 18px' }} />
+                    {profile.isPrivate && (
+                        <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/30 text-white text-xs font-bold backdrop-blur-sm">
+                            <FiLock className="w-3.5 h-3.5" /> Private Studio
+                        </span>
+                    )}
+                </div>
 
-                    <div className="flex-1 min-w-0 text-center sm:text-left space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
-                            <div className="min-w-0">
-                                <h1 className="font-display text-2xl font-bold tracking-tight flex items-center justify-center sm:justify-start gap-2">
+                <div className="px-6 sm:px-8 pb-7">
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14 relative z-10">
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                            <Avatar
+                                src={profile.profilePic}
+                                name={profile.fullname || profile.username}
+                                size="2xl"
+                                className="ring-4 ring-surface shadow-lg"
+                            />
+                            <div className="pb-1">
+                                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                                     {profile.fullname || profile.username}
-                                    {profile.isPrivate && <FiLock className="w-4 h-4 text-muted" title="Private account" />}
                                 </h1>
-                                <p className="text-sm text-muted">@{profile.username}</p>
-                            </div>
-
-                            <div className="flex items-center justify-center sm:justify-start gap-2 sm:ml-auto">
-                                {isOwn ? (
-                                    <Link to="/settings">
-                                        <Button variant="secondary" size="sm">
-                                            <FiSettings className="w-4 h-4" /> Edit Profile
-                                        </Button>
-                                    </Link>
-                                ) : (
-                                    <>
-                                        <FollowButton
-                                            userId={profile.id}
-                                            initialFollowing={profile.isFollowing}
-                                            initialPending={profile.followRequestPending}
-                                            size="md"
-                                            onChange={(res) => {
-                                                setProfile((p) => ({
-                                                    ...p,
-                                                    isFollowing: res.isFollowing,
-                                                    followRequestPending: res.followRequestPending,
-                                                    followersCount: res.followersCount ?? p.followersCount
-                                                }));
-                                                if (res.isFollowing) loadProfile();
-                                            }}
-                                        />
-                                        <Button variant="outline" size="md" onClick={handleStartChat}>
-                                            <FiMessageCircle className="w-4 h-4" /> Message
-                                        </Button>
-                                    </>
-                                )}
+                                <p className="text-sm font-semibold text-teal">@{profile.username}</p>
                             </div>
                         </div>
 
-                        {profile.bio && (
-                            <p className="text-sm text-ink leading-relaxed max-w-xl whitespace-pre-wrap">
-                                {profile.bio}
-                            </p>
-                        )}
-
-                        {/* Stats */}
-                        <div className="flex items-center justify-center sm:justify-start gap-6 pt-1">
-                            <div>
-                                <span className="text-base font-bold text-ink">{formatCount(profile.postsCount ?? posts.length)}</span>
-                                <span className="ml-1.5 text-sm text-muted">Posts</span>
-                            </div>
-                            <button
-                                type="button"
-                                disabled={isPrivateLocked}
-                                onClick={() => setConnectionsType('followers')}
-                                className="hover:text-accent transition disabled:cursor-default"
-                            >
-                                <span className="text-base font-bold text-ink">{formatCount(profile.followersCount)}</span>
-                                <span className="ml-1.5 text-sm text-muted">Followers</span>
-                            </button>
-                            <button
-                                type="button"
-                                disabled={isPrivateLocked}
-                                onClick={() => setConnectionsType('following')}
-                                className="hover:text-accent transition disabled:cursor-default"
-                            >
-                                <span className="text-base font-bold text-ink">{formatCount(profile.followingCount)}</span>
-                                <span className="ml-1.5 text-sm text-muted">Following</span>
-                            </button>
+                        <div className="flex items-center gap-2.5 pb-1">
+                            {isOwn ? (
+                                <Link to="/settings">
+                                    <Button variant="outline" size="sm">
+                                        <FiSettings className="w-4 h-4" /> Customize Studio
+                                    </Button>
+                                </Link>
+                            ) : (
+                                <>
+                                    <FollowButton
+                                        userId={profile.id}
+                                        initialFollowing={profile.isFollowing}
+                                        initialPending={profile.followRequestPending}
+                                        size="md"
+                                        onChange={(res) => {
+                                            setProfile((p) => ({
+                                                ...p,
+                                                isFollowing: res.isFollowing,
+                                                followRequestPending: res.followRequestPending,
+                                                followersCount: res.followersCount ?? p.followersCount
+                                            }));
+                                            if (res.isFollowing) loadProfile();
+                                        }}
+                                    />
+                                    <Button variant="teal" size="md" onClick={handleStartChat}>
+                                        <FiMessageSquare className="w-4 h-4" /> Message
+                                    </Button>
+                                </>
+                            )}
                         </div>
+                    </div>
+
+                    {profile.bio && (
+                        <p className="mt-5 text-sm sm:text-base text-ink leading-relaxed max-w-2xl whitespace-pre-wrap">
+                            {profile.bio}
+                        </p>
+                    )}
+
+                    {/* Tactile Stat Chips */}
+                    <div className="mt-5 flex flex-wrap gap-2.5">
+                        <div className="px-4 py-2 rounded-2xl bg-accent-soft border border-accent/20">
+                            <span className="font-display font-bold text-base text-accent">{formatCount(profile.postsCount ?? posts.length)}</span>
+                            <span className="ml-1.5 text-xs font-bold text-ink/75 uppercase tracking-wider">Works</span>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={isPrivateLocked}
+                            onClick={() => setConnectionsType('followers')}
+                            className="px-4 py-2 rounded-2xl bg-teal-soft border border-teal/20 hover:opacity-85 transition disabled:cursor-default"
+                        >
+                            <span className="font-display font-bold text-base text-teal">{formatCount(profile.followersCount)}</span>
+                            <span className="ml-1.5 text-xs font-bold text-ink/75 uppercase tracking-wider">Circle</span>
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isPrivateLocked}
+                            onClick={() => setConnectionsType('following')}
+                            className="px-4 py-2 rounded-2xl bg-plum-soft border border-plum/20 hover:opacity-85 transition disabled:cursor-default"
+                        >
+                            <span className="font-display font-bold text-base text-plum">{formatCount(profile.followingCount)}</span>
+                            <span className="ml-1.5 text-xs font-bold text-ink/75 uppercase tracking-wider">Following</span>
+                        </button>
                     </div>
                 </div>
             </section>
 
-            {/* Tabs */}
-            <div className="flex items-center justify-center gap-2 border-b border-line pb-2">
-                <button
-                    type="button"
-                    onClick={() => setTab('posts')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                        tab === 'posts' ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink hover:bg-subtle'
-                    }`}
-                >
-                    <FiGrid className="w-4 h-4" /> Posts
-                </button>
-                {isOwn && (
+            {/* Filter Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                {filterTabs.map(([key, label]) => (
                     <button
+                        key={key}
                         type="button"
-                        onClick={() => setTab('saved')}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                            tab === 'saved' ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink hover:bg-subtle'
+                        onClick={() => setTab(key)}
+                        className={`shrink-0 px-4 py-2 rounded-full text-xs font-extrabold border-2 transition ${
+                            tab === key
+                                ? 'bg-ink text-canvas border-ink sticker-shadow'
+                                : 'bg-surface text-muted border-line hover:text-ink'
                         }`}
                     >
-                        <FiBookmark className="w-4 h-4" /> Saved
+                        {key === 'vault' && <FiStar className="inline w-3.5 h-3.5 mr-1 -mt-0.5 text-amber" />}
+                        {label}
                     </button>
-                )}
+                ))}
             </div>
 
-            {/* Grid */}
             {isPrivateLocked ? (
+                <EmptyState icon={<FiLock />} title="Private Creator Studio" description="Send a follow request to unlock their works." />
+            ) : displayed.length === 0 ? (
                 <EmptyState
-                    icon={<FiLock />}
-                    title="This account is private"
-                    description="Send a follow request to see their posts, reels, and stories."
-                />
-            ) : gridPosts.length === 0 ? (
-                <EmptyState
-                    icon={tab === 'saved' ? <FiBookmark /> : <FiGrid />}
-                    title={tab === 'saved' ? 'No saved posts yet' : 'No posts yet'}
-                    description={
-                        tab === 'saved'
-                            ? 'Bookmark posts from the feed or explore page to revisit them here.'
-                            : isOwn
-                                ? 'Share your first photo, reel, music track, or blog!'
-                                : `@${profile.username} has not shared any posts yet.`
-                    }
-                    actionLabel={isOwn && tab === 'posts' ? 'Create Post' : undefined}
-                    onAction={isOwn && tab === 'posts' ? () => navigate('/create') : undefined}
+                    icon={tab === 'vault' ? <FiStar /> : <FiGrid />}
+                    title={tab === 'vault' ? 'Your Vault is empty' : 'Nothing in this shelf yet'}
+                    description={tab === 'vault' ? 'Star any drop in the lounge to keep it in your Vault.' : isOwn ? 'Drop your first creation to light up your studio.' : 'Check back later for new work.'}
+                    actionLabel={isOwn && tab !== 'vault' ? 'Create Drop' : undefined}
+                    onAction={isOwn && tab !== 'vault' ? () => navigate('/create') : undefined}
                 />
             ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-                    {gridPosts.map((post) => {
+                <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
+                    {displayed.map((post) => {
                         const url = getMediaUrl(post.mediaUrl);
                         const isVideo = post.mediaType === 'video' || post.category === 'video';
                         const isAudio = post.mediaType === 'audio' || post.category === 'music';
@@ -319,36 +301,47 @@ export default function Profile() {
                                 key={post.id}
                                 type="button"
                                 onClick={() => setSelectedPost(post)}
-                                className="group relative aspect-square rounded-2xl overflow-hidden bg-surface border border-line text-left card-shadow"
+                                className={`break-inside-avoid w-full rounded-[26px] overflow-hidden border-2 text-left card-shadow transition hover:-translate-y-1 ${
+                                    isBlog ? 'bg-plum text-white border-transparent p-5' : isAudio ? 'bg-[#1a1624] text-white border-[#312b45] p-5' : 'bg-surface border-line'
+                                }`}
                             >
                                 {isBlog ? (
-                                    <div className="w-full h-full p-4 bg-gradient-to-br from-accent-soft via-subtle to-rose-soft/60 flex flex-col justify-between">
-                                        <FiFileText className="w-5 h-5 text-accent" />
-                                        <p className="text-xs sm:text-sm text-ink line-clamp-5">{post.caption}</p>
+                                    <div className="space-y-3">
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase opacity-80">
+                                            <FiBookOpen className="w-3.5 h-3.5" /> Essay
+                                        </span>
+                                        <p className="font-display font-bold text-base leading-snug line-clamp-6 whitespace-pre-wrap">{post.caption}</p>
                                     </div>
                                 ) : isAudio ? (
-                                    <div className="w-full h-full p-4 bg-gradient-to-br from-indigo-500/15 to-rose-500/15 flex flex-col items-center justify-center gap-2 text-center">
-                                        <FiMusic className="w-8 h-8 text-accent" />
-                                        <p className="text-xs font-bold text-ink line-clamp-2">{post.songTitle || 'Audio'}</p>
+                                    <div className="flex items-center gap-3">
+                                        <FiMusic className="w-8 h-8 text-amber shrink-0" />
+                                        <div className="min-w-0">
+                                            <p className="font-display font-bold text-sm truncate">{post.songTitle || 'Audio Track'}</p>
+                                            <p className="text-xs text-white/60 truncate">{post.caption}</p>
+                                        </div>
                                     </div>
-                                ) : isVideo && url ? (
+                                ) : (
                                     <>
-                                        <video src={url} muted preload="metadata" className="w-full h-full object-cover" />
-                                        <span className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
-                                            <FiPlay className="w-3.5 h-3.5 fill-white ml-0.5" />
-                                        </span>
+                                        {url && (
+                                            <div className="relative bg-black">
+                                                {isVideo ? (
+                                                    <>
+                                                        <video src={url} muted preload="metadata" className="w-full max-h-72 object-cover" />
+                                                        <span className="absolute top-3 right-3 w-8 h-8 rounded-xl bg-accent text-white flex items-center justify-center">
+                                                            <FiPlay className="w-4 h-4 fill-white ml-0.5" />
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <img src={url} alt={post.caption || ''} loading="lazy" className="w-full max-h-80 object-cover" />
+                                                )}
+                                            </div>
+                                        )}
+                                        {post.caption && <p className="px-4 pt-3 text-sm font-medium text-ink line-clamp-2">{post.caption}</p>}
                                     </>
-                                ) : url ? (
-                                    <img src={url} alt={post.caption || 'Post'} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                                ) : null}
-
-                                <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4 text-white text-sm font-bold">
-                                    <span className="inline-flex items-center gap-1">
-                                        <FiHeart className="w-4 h-4 fill-white" /> {formatCount(post.likesCount)}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1">
-                                        <FiMessageCircle className="w-4 h-4 fill-white" /> {formatCount(post.commentsCount)}
-                                    </span>
+                                )}
+                                <div className={`flex items-center gap-3 text-xs font-bold opacity-80 ${isBlog || isAudio ? 'mt-4 pt-3 border-t border-white/15' : 'px-4 py-3'}`}>
+                                    <span className="inline-flex items-center gap-1"><FiZap className="w-3.5 h-3.5" /> {formatCount(post.likesCount)}</span>
+                                    <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3.5 h-3.5" /> {formatCount(post.commentsCount)}</span>
                                 </div>
                             </button>
                         );
@@ -357,20 +350,10 @@ export default function Profile() {
             )}
 
             {selectedPost && (
-                <PostDetailModal
-                    post={selectedPost}
-                    onClose={() => setSelectedPost(null)}
-                    onUpdated={handlePostUpdated}
-                    onDeleted={handlePostDeleted}
-                />
+                <PostDetailModal post={selectedPost} onClose={() => setSelectedPost(null)} onUpdated={handlePostUpdated} onDeleted={handlePostDeleted} />
             )}
-
             {connectionsType && (
-                <ConnectionsModal
-                    userId={profile.id}
-                    type={connectionsType}
-                    onClose={() => setConnectionsType(null)}
-                />
+                <ConnectionsModal userId={profile.id} type={connectionsType} onClose={() => setConnectionsType(null)} />
             )}
         </div>
     );

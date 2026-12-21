@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-    FiHome,
+    FiZap,
     FiCompass,
-    FiFilm,
-    FiMessageCircle,
+    FiTv,
+    FiMessageSquare,
     FiBell,
-    FiPlusSquare,
+    FiPlus,
     FiCpu,
     FiBarChart2,
     FiSettings,
     FiSun,
     FiMoon,
     FiLogOut,
-    FiSearch
+    FiSearch,
+    FiUser,
+    FiClock
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -23,6 +25,15 @@ import BrandLogo from './ui/BrandLogo';
 import Avatar from './ui/Avatar';
 import SearchDrawer from './SearchDrawer';
 import CreatePostModal from './CreatePostModal';
+
+const DOCK_ITEMS = [
+    { to: '/', label: 'Lounge', icon: FiZap, exact: true, activeClass: 'bg-accent text-white shadow-sm' },
+    { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal text-white shadow-sm' },
+    { to: '/reels', label: 'Cinema', icon: FiTv, activeClass: 'bg-amber text-[#1b1714] shadow-sm' },
+    { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-accent text-white shadow-sm' },
+    { to: '/ai', label: 'AI Lab', icon: FiCpu, activeClass: 'bg-plum text-white shadow-sm' },
+    { to: '/analytics', label: 'Pulse', icon: FiBarChart2, activeClass: 'bg-teal text-white shadow-sm' }
+];
 
 export default function Layout({ children }) {
     const { user, logout } = useAuth();
@@ -34,33 +45,16 @@ export default function Layout({ children }) {
 
     const [searchOpen, setSearchOpen] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
 
     const isFullBleed = location.pathname.startsWith('/messages');
-
-    const navItems = [
-        { to: '/', label: 'Home', icon: FiHome, exact: true },
-        { to: '/explore', label: 'Explore', icon: FiCompass },
-        { to: '/reels', label: 'Reels', icon: FiFilm },
-        { to: '/messages', label: 'Messages', icon: FiMessageCircle, badge: unreadMessages },
-        { to: '/notifications', label: 'Notifications', icon: FiBell, badge: unreadNotifications },
-        { to: '/ai', label: 'AI Studio', icon: FiCpu },
-        { to: '/analytics', label: 'Analytics', icon: FiBarChart2 },
-        { to: '/settings', label: 'Settings', icon: FiSettings }
-    ];
-
-    const mobileBottomItems = [
-        { to: '/', label: 'Home', icon: FiHome, exact: true },
-        { to: '/explore', label: 'Explore', icon: FiCompass },
-        { action: 'create', label: 'Create', icon: FiPlusSquare },
-        { to: '/reels', label: 'Reels', icon: FiFilm },
-        { to: '/messages', label: 'Chat', icon: FiMessageCircle, badge: unreadMessages },
-        { to: '/profile', label: 'Profile', isAvatar: true }
-    ];
+    const getBadge = (key) => (key === 'messages' ? unreadMessages : 0);
 
     const handleLogout = async () => {
+        setMenuOpen(false);
         const ok = await confirm({
-            title: 'Sign out of Samvaad?',
-            message: 'You will need to sign back in to view your feed and messages.',
+            title: 'Leave the lounge?',
+            message: 'You will need to sign back in to rejoin rooms and view your feed.',
             confirmLabel: 'Sign out',
             danger: true
         });
@@ -70,204 +64,167 @@ export default function Layout({ children }) {
     };
 
     return (
-        <div className="min-h-screen bg-canvas text-ink flex flex-col md:flex-row">
-            {/* Desktop / Tablet Left Navigation Rail */}
-            <aside className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 z-40 bg-surface border-r border-line md:w-[76px] lg:w-[248px] transition-all">
-                <div className="h-16 px-4 lg:px-5 flex items-center justify-center lg:justify-start border-b border-line/60">
-                    <Link to="/" className="hover:opacity-90 transition">
-                        <span className="lg:hidden"><BrandLogo compact /></span>
-                        <span className="hidden lg:inline-flex"><BrandLogo /></span>
+        <div className="min-h-screen flex flex-col studio-mesh text-ink">
+            {/* Signature Top Floating Command Bar — Completely different from IG's left sidebar */}
+            <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2">
+                <div className="max-w-[1380px] mx-auto dock-glass border border-line rounded-[24px] px-3.5 sm:px-5 h-16 flex items-center justify-between gap-3 card-shadow">
+                    {/* Brand */}
+                    <Link to="/" className="shrink-0">
+                        <span className="sm:hidden"><BrandLogo compact /></span>
+                        <span className="hidden sm:inline-flex"><BrandLogo /></span>
                     </Link>
-                </div>
 
-                <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-                    <button
-                        type="button"
-                        onClick={() => setSearchOpen(true)}
-                        className="w-full flex items-center justify-center lg:justify-start gap-3.5 px-3 py-2.5 rounded-2xl text-sm font-medium text-muted hover:text-ink hover:bg-subtle transition"
-                        title="Search people"
-                    >
-                        <FiSearch className="w-5 h-5 shrink-0" />
-                        <span className="hidden lg:inline">Search</span>
-                    </button>
-
-                    {navItems.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                            <NavLink
-                                key={item.to}
-                                to={item.to}
-                                end={item.exact}
-                                title={item.label}
-                                className={({ isActive }) =>
-                                    `relative flex items-center justify-center lg:justify-start gap-3.5 px-3 py-2.5 rounded-2xl text-sm transition ${
-                                        isActive
-                                            ? 'bg-accent-soft text-accent font-semibold'
-                                            : 'text-muted hover:text-ink hover:bg-subtle font-medium'
-                                    }`
-                                }
-                            >
-                                <div className="relative shrink-0">
-                                    <Icon className="w-5 h-5" />
-                                    {item.badge > 0 && (
-                                        <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-surface">
-                                            {item.badge > 9 ? '9+' : item.badge}
+                    {/* Centered Floating Pill Navigation (Desktop / Tablet) */}
+                    <nav className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-subtle/80 border border-line/70">
+                        {DOCK_ITEMS.map((item) => {
+                            const Icon = item.icon;
+                            const badge = getBadge(item.badgeKey);
+                            return (
+                                <NavLink
+                                    key={item.to}
+                                    to={item.to}
+                                    end={item.exact}
+                                    className={({ isActive }) =>
+                                        `relative inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-2 rounded-xl text-xs lg:text-sm font-bold transition-all ${
+                                            isActive
+                                                ? item.activeClass
+                                                : 'text-muted hover:text-ink hover:bg-surface/70'
+                                        }`
+                                    }
+                                >
+                                    <Icon className="w-4 h-4 shrink-0" />
+                                    <span className="hidden lg:inline">{item.label}</span>
+                                    {badge > 0 && (
+                                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-plum text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
+                                            {badge > 9 ? '9+' : badge}
                                         </span>
                                     )}
-                                </div>
-                                <span className="hidden lg:inline truncate">{item.label}</span>
-                            </NavLink>
-                        );
-                    })}
+                                </NavLink>
+                            );
+                        })}
+                    </nav>
 
-                    <button
-                        type="button"
-                        onClick={() => setCreateOpen(true)}
-                        title="Create post"
-                        className="mt-3 w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2.5 rounded-2xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover shadow-sm transition active:scale-[0.98]"
-                    >
-                        <FiPlusSquare className="w-5 h-5 shrink-0" />
-                        <span className="hidden lg:inline">Create Post</span>
-                    </button>
-                </nav>
+                    {/* Right Utility Cluster */}
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setSearchOpen(true)}
+                            aria-label="Search Samvaad"
+                            title="Search people"
+                            className="h-10 px-2.5 lg:px-3 rounded-xl bg-subtle/90 hover:bg-line/70 border border-line/70 text-muted hover:text-ink flex items-center gap-2 text-xs font-semibold transition"
+                        >
+                            <FiSearch className="w-4 h-4" />
+                            <span className="hidden xl:inline">Find people</span>
+                        </button>
 
-                {/* Bottom User & Utility Section */}
-                <div className="p-3 border-t border-line/60 space-y-1.5">
-                    <button
-                        type="button"
-                        onClick={toggleTheme}
-                        title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-                        className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2 rounded-xl text-sm font-medium text-muted hover:text-ink hover:bg-subtle transition"
-                    >
-                        {isDark ? <FiSun className="w-5 h-5 shrink-0" /> : <FiMoon className="w-5 h-5 shrink-0" />}
-                        <span className="hidden lg:inline">{isDark ? 'Light Mode' : 'Dark Mode'}</span>
-                    </button>
+                        <Link
+                            to="/notifications"
+                            aria-label="Notifications"
+                            title="Activity & Requests"
+                            className="relative w-10 h-10 rounded-xl bg-subtle/90 hover:bg-line/70 border border-line/70 text-ink flex items-center justify-center transition"
+                        >
+                            <FiBell className="w-4 h-4" />
+                            {unreadNotifications > 0 && (
+                                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
+                                    {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                                </span>
+                            )}
+                        </Link>
 
-                    <NavLink
-                        to="/profile"
-                        className={({ isActive }) =>
-                            `flex items-center justify-center lg:justify-start gap-3 px-2.5 py-2 rounded-xl transition ${
-                                isActive ? 'bg-accent-soft' : 'hover:bg-subtle'
-                            }`
-                        }
-                        title={user?.username || 'Profile'}
-                    >
-                        <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="sm" />
-                        <div className="hidden lg:block min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-ink truncate leading-tight">
-                                {user?.fullname || user?.username}
-                            </p>
-                            <p className="text-xs text-muted truncate">@{user?.username}</p>
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            aria-label="Toggle theme"
+                            title={isDark ? 'Sunlit Light Mode' : 'Midnight Dark Mode'}
+                            className="w-10 h-10 rounded-xl bg-subtle/90 hover:bg-line/70 border border-line/70 text-ink flex items-center justify-center transition"
+                        >
+                            {isDark ? <FiSun className="w-4 h-4 text-amber" /> : <FiMoon className="w-4 h-4 text-plum" />}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setCreateOpen(true)}
+                            className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs sm:text-sm font-bold sticker-shadow active:translate-y-[1px] active:shadow-none transition"
+                        >
+                            <FiPlus className="w-4 h-4 stroke-[2.5]" />
+                            <span>Drop</span>
+                        </button>
+
+                        {/* User Popover */}
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setMenuOpen((v) => !v)}
+                                aria-label="Account menu"
+                                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-2xl hover:bg-subtle transition"
+                            >
+                                <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="sm" />
+                            </button>
+                            {menuOpen && (
+                                <>
+                                    <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                                    <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-elevated border-2 border-line pop-shadow py-2 z-50 animate-modal-in">
+                                        <div className="px-4 py-2 border-b border-line mb-1">
+                                            <p className="text-sm font-bold text-ink truncate">{user?.fullname || user?.username}</p>
+                                            <p className="text-xs text-muted truncate">@{user?.username}</p>
+                                        </div>
+                                        <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
+                                            <FiUser className="w-4 h-4 text-accent" /> My Studio
+                                        </Link>
+                                        <Link to="/history" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
+                                            <FiClock className="w-4 h-4 text-teal" /> Activity Vault
+                                        </Link>
+                                        <Link to="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
+                                            <FiSettings className="w-4 h-4 text-plum" /> Settings
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={handleLogout}
+                                            className="w-full flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-danger hover:bg-rose-soft/60 mt-1 border-t border-line pt-2.5"
+                                        >
+                                            <FiLogOut className="w-4 h-4" /> Sign out
+                                        </button>
+                                    </div>
+                                </>
+                            )}
                         </div>
-                    </NavLink>
-
-                    <button
-                        type="button"
-                        onClick={handleLogout}
-                        title="Sign out"
-                        className="w-full flex items-center justify-center lg:justify-start gap-3 px-3 py-2 rounded-xl text-sm font-medium text-muted hover:text-danger hover:bg-rose-soft/60 transition"
-                    >
-                        <FiLogOut className="w-5 h-5 shrink-0" />
-                        <span className="hidden lg:inline">Sign out</span>
-                    </button>
-                </div>
-            </aside>
-
-            {/* Mobile Top Header */}
-            <header className="md:hidden sticky top-0 z-40 h-14 px-4 bg-surface/90 backdrop-blur-md border-b border-line flex items-center justify-between">
-                <Link to="/">
-                    <BrandLogo />
-                </Link>
-                <div className="flex items-center gap-1">
-                    <button
-                        type="button"
-                        onClick={() => setSearchOpen(true)}
-                        aria-label="Search people"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-ink hover:bg-subtle transition"
-                    >
-                        <FiSearch className="w-5 h-5" />
-                    </button>
-                    <Link
-                        to="/ai"
-                        aria-label="AI Studio"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-ink hover:bg-subtle transition"
-                    >
-                        <FiCpu className="w-5 h-5" />
-                    </Link>
-                    <Link
-                        to="/notifications"
-                        aria-label="Notifications"
-                        className="relative w-9 h-9 rounded-full flex items-center justify-center text-ink hover:bg-subtle transition"
-                    >
-                        <FiBell className="w-5 h-5" />
-                        {unreadNotifications > 0 && (
-                            <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose text-white text-[10px] font-bold flex items-center justify-center">
-                                {unreadNotifications > 9 ? '9+' : unreadNotifications}
-                            </span>
-                        )}
-                    </Link>
-                    <button
-                        type="button"
-                        onClick={toggleTheme}
-                        aria-label="Toggle theme"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-ink hover:bg-subtle transition"
-                    >
-                        {isDark ? <FiSun className="w-5 h-5" /> : <FiMoon className="w-5 h-5" />}
-                    </button>
+                    </div>
                 </div>
             </header>
 
-            {/* Main Content */}
-            <main className={`flex-1 md:ml-[76px] lg:ml-[248px] ${isFullBleed ? 'pb-16 md:pb-0' : 'pb-20 md:pb-8'} min-w-0`}>
+            {/* Main Open Bento Canvas */}
+            <main className={`flex-1 min-w-0 ${isFullBleed ? 'pb-20 md:pb-4 px-2 sm:px-6' : 'pb-28 md:pb-12'}`}>
                 {children}
             </main>
 
-            {/* Mobile Bottom Navigation */}
-            <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-around px-2">
-                {mobileBottomItems.map((item) => {
-                    if (item.action === 'create') {
-                        const Icon = item.icon;
-                        return (
-                            <button
-                                key="create"
-                                type="button"
-                                onClick={() => setCreateOpen(true)}
-                                aria-label="Create post"
-                                className="flex flex-col items-center justify-center gap-0.5 text-accent"
-                            >
-                                <Icon className="w-6 h-6" />
-                                <span className="text-[10px] font-semibold">Create</span>
-                            </button>
-                        );
-                    }
-                    const Icon = item.icon;
-                    return (
-                        <NavLink
-                            key={item.to}
-                            to={item.to}
-                            end={item.exact}
-                            className={({ isActive }) =>
-                                `relative flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-xl transition ${
-                                    isActive ? 'text-accent' : 'text-muted'
-                                }`
-                            }
-                        >
-                            {item.isAvatar ? (
-                                <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="xs" />
-                            ) : (
-                                <div className="relative">
-                                    <Icon className="w-5 h-5" />
-                                    {item.badge > 0 && (
-                                        <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose text-white text-[9px] font-bold flex items-center justify-center">
-                                            {item.badge > 9 ? '9+' : item.badge}
-                                        </span>
-                                    )}
-                                </div>
-                            )}
-                            <span className="text-[10px] font-medium">{item.label}</span>
-                        </NavLink>
-                    );
-                })}
+            {/* Mobile Floating Bottom Pill Dock */}
+            <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 dock-glass border border-line rounded-[26px] h-16 px-2 flex items-center justify-around pop-shadow">
+                <NavLink to="/" end className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-accent text-white' : 'text-muted'}`}>
+                    <FiZap className="w-5 h-5" />
+                </NavLink>
+                <NavLink to="/explore" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-teal text-white' : 'text-muted'}`}>
+                    <FiCompass className="w-5 h-5" />
+                </NavLink>
+                <button
+                    type="button"
+                    onClick={() => setCreateOpen(true)}
+                    aria-label="Create post"
+                    className="w-12 h-12 -mt-5 rounded-2xl bg-accent text-white flex items-center justify-center sticker-shadow ring-4 ring-canvas"
+                >
+                    <FiPlus className="w-6 h-6 stroke-[2.5]" />
+                </button>
+                <NavLink to="/reels" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-amber text-[#1b1714]' : 'text-muted'}`}>
+                    <FiTv className="w-5 h-5" />
+                </NavLink>
+                <NavLink to="/messages" className={({ isActive }) => `relative p-2.5 rounded-2xl transition ${isActive ? 'bg-plum text-white' : 'text-muted'}`}>
+                    <FiMessageSquare className="w-5 h-5" />
+                    {unreadMessages > 0 && (
+                        <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-accent ring-2 ring-surface" />
+                    )}
+                </NavLink>
+                <NavLink to="/ai" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-plum text-white' : 'text-muted'}`}>
+                    <FiCpu className="w-5 h-5" />
+                </NavLink>
             </nav>
 
             {searchOpen && <SearchDrawer onClose={() => setSearchOpen(false)} />}

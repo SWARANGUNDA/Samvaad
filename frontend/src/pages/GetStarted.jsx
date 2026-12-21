@@ -1,48 +1,49 @@
 import { Link, Navigate } from 'react-router-dom';
 import {
     FiArrowRight,
-    FiMessageCircle,
-    FiFilm,
+    FiMessageSquare,
+    FiTv,
     FiCpu,
-    FiBarChart2,
-    FiShield,
+    FiMusic,
+    FiBookOpen,
     FiSun,
-    FiMoon
+    FiMoon,
+    FiZap
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import BrandLogo from '../components/ui/BrandLogo';
 
-const FEATURES = [
+const DECK = [
     {
-        icon: FiFilm,
-        title: 'Posts, Reels & Audio',
-        desc: 'Share photos, vertical reels, music clips, and written blogs in one clean stream.',
-        tone: 'bg-indigo-500/10 text-indigo-500'
+        icon: FiBookOpen,
+        title: 'Editorial Essays',
+        desc: 'Write bold note-card blogs designed to be read—not buried under photo crops.',
+        bg: 'bg-plum text-white'
     },
     {
-        icon: FiMessageCircle,
-        title: 'Real-Time Chat & Groups',
-        desc: 'Instant Socket.IO messaging with typing indicators, read receipts, shared posts, and group controls.',
-        tone: 'bg-rose-500/10 text-rose-500'
+        icon: FiMusic,
+        title: 'Vinyl Soundwaves',
+        desc: 'Share audio loops and covers on tactile spinning listening-room cards.',
+        bg: 'bg-amber text-[#1b1714]'
+    },
+    {
+        icon: FiTv,
+        title: 'Cinema Stage',
+        desc: 'Watch short films in a theater stage layout with a live queue rail.',
+        bg: 'bg-teal text-white'
+    },
+    {
+        icon: FiMessageSquare,
+        title: 'Live Dialogue Rooms',
+        desc: 'Real-time Socket.IO 1:1 & group rooms with presence, typing, and shared cards.',
+        bg: 'bg-accent text-white'
     },
     {
         icon: FiCpu,
-        title: 'AI Studio (Bittu)',
-        desc: 'Brainstorm viral hooks, explore trending themes, and chat with your built-in AI companion.',
-        tone: 'bg-emerald-500/10 text-emerald-500'
-    },
-    {
-        icon: FiBarChart2,
-        title: 'Creator Analytics',
-        desc: 'Track real views, likes, comments, shares, and engagement rate across your posts.',
-        tone: 'bg-amber-500/10 text-amber-500'
-    },
-    {
-        icon: FiShield,
-        title: 'Privacy First',
-        desc: 'Private accounts with real follow-request approvals, session revocation, and login activity logs.',
-        tone: 'bg-sky-500/10 text-sky-500'
+        title: 'Bittu AI Lab',
+        desc: 'Co-write hooks, riff on trends, and chat with your creative companion.',
+        bg: 'bg-surface text-ink border-2 border-line'
     }
 ];
 
@@ -53,135 +54,139 @@ export default function GetStarted() {
     if (isAuthenticated) return <Navigate to="/" replace />;
 
     return (
-        <div className="min-h-screen bg-canvas text-ink flex flex-col">
-            {/* Top Bar */}
-            <header className="max-w-6xl w-full mx-auto px-5 sm:px-8 h-20 flex items-center justify-between">
+        <div className="min-h-screen studio-mesh text-ink flex flex-col">
+            <header className="max-w-7xl w-full mx-auto px-5 sm:px-8 pt-5 flex items-center justify-between">
                 <BrandLogo />
                 <div className="flex items-center gap-2.5">
                     <button
                         type="button"
                         onClick={toggleTheme}
                         aria-label="Toggle theme"
-                        className="w-10 h-10 rounded-full border border-line bg-surface flex items-center justify-center text-muted hover:text-ink transition"
+                        className="w-10 h-10 rounded-xl border-2 border-line bg-surface flex items-center justify-center text-ink hover:border-accent transition"
                     >
-                        {isDark ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
+                        {isDark ? <FiSun className="w-4 h-4 text-amber" /> : <FiMoon className="w-4 h-4 text-plum" />}
                     </button>
-                    <Link
-                        to="/login"
-                        className="px-4 py-2 rounded-xl text-sm font-semibold text-ink hover:bg-subtle transition"
-                    >
-                        Log in
+                    <Link to="/login" className="px-4 py-2 rounded-xl text-sm font-bold text-ink hover:bg-subtle transition">
+                        Sign in
                     </Link>
                     <Link
                         to="/signup"
-                        className="px-4 py-2 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition shadow-sm"
+                        className="px-5 py-2.5 rounded-xl text-sm font-bold bg-accent text-white hover:bg-accent-hover sticker-shadow transition"
                     >
-                        Join free
+                        Enter Lounge
                     </Link>
                 </div>
             </header>
 
-            {/* Hero */}
-            <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-12 sm:py-16 flex flex-col justify-center">
+            <main className="flex-1 max-w-7xl w-full mx-auto px-5 sm:px-8 py-12 lg:py-16 flex flex-col justify-center">
                 <div className="grid lg:grid-cols-12 gap-12 items-center">
-                    <div className="lg:col-span-7 space-y-6">
-                        <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-accent-soft text-accent text-xs font-semibold tracking-wide">
-                            Full-Stack Social Platform · Built with React & Node
+                    {/* Left Copy */}
+                    <div className="lg:col-span-6 space-y-6">
+                        <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal text-white text-xs font-extrabold uppercase tracking-wider sticker-shadow">
+                            <FiZap className="w-3.5 h-3.5" /> Not another clone feed
                         </span>
 
-                        <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08]">
-                            Where every{' '}
-                            <span className="bg-gradient-to-r from-indigo-500 via-violet-500 to-rose-500 bg-clip-text text-transparent">
-                                conversation
+                        <h1 className="font-display text-5xl sm:text-6xl font-bold tracking-tight leading-[1.03]">
+                            A louder, warmer space for{' '}
+                            <span className="inline-block px-2.5 -mx-1 rounded-2xl bg-amber text-[#1b1714] -rotate-1">
+                                creative
                             </span>{' '}
-                            comes alive.
+                            <span className="text-accent">dialogue.</span>
                         </h1>
 
-                        <p className="text-base sm:text-lg text-muted max-w-xl leading-relaxed">
-                            Samvaad brings photos, vertical reels, music, blogs, real-time group messaging,
-                            creator analytics, and AI brainstorming into one crisp, distraction-free experience.
+                        <p className="text-base sm:text-lg text-muted max-w-lg leading-relaxed">
+                            Built around bento storytelling, vinyl audio rooms, essay posters, theater cinema,
+                            real-time chat rooms, and AI brainstorming—crafted from scratch as Samvaad.
                         </p>
 
                         <div className="flex flex-wrap items-center gap-3 pt-2">
                             <Link
                                 to="/signup"
-                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-accent text-white font-semibold text-sm hover:bg-accent-hover transition shadow-md active:scale-[0.98]"
+                                className="inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-accent text-white font-bold text-sm hover:bg-accent-hover sticker-shadow active:translate-y-[2px] transition"
                             >
-                                Get Started
-                                <FiArrowRight className="w-4 h-4" />
+                                Create your studio <FiArrowRight className="w-4 h-4" />
                             </Link>
                             <Link
                                 to="/login"
-                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-surface border border-line text-ink font-semibold text-sm hover:bg-subtle transition"
+                                className="inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-surface border-2 border-line text-ink font-bold text-sm hover:border-teal hover:text-teal transition"
                             >
-                                I have an account
+                                I already have an account
                             </Link>
                         </div>
                     </div>
 
-                    {/* Visual Showcase Card */}
-                    <div className="lg:col-span-5">
-                        <div className="rounded-[32px] bg-surface border border-line p-6 card-shadow space-y-4">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <img
-                                        src="/samvaad-logo.jpg"
-                                        alt="Samvaad preview"
-                                        className="w-11 h-11 rounded-2xl object-cover ring-1 ring-line"
-                                    />
-                                    <div>
-                                        <p className="text-sm font-bold text-ink">Samvaad Workspace</p>
-                                        <p className="text-xs text-muted">Live · Real-time · Dark & Light</p>
-                                    </div>
-                                </div>
-                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success bg-success/10 px-2.5 py-1 rounded-full">
-                                    <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
-                                    Online
+                    {/* Right Tactile Collage */}
+                    <div className="lg:col-span-6 grid grid-cols-2 gap-4 relative">
+                        {/* Vinyl Card */}
+                        <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-[#1b1714] text-[#faf5eb] p-5 border-2 border-line/40 pop-shadow -rotate-1 animate-float-slow">
+                            <div className="flex items-center justify-between mb-4">
+                                <span className="px-2.5 py-1 rounded-full bg-amber text-[#1b1714] text-[10px] font-extrabold uppercase tracking-wider">
+                                    Now Spinning
                                 </span>
+                                <FiMusic className="w-4 h-4 text-amber" />
                             </div>
-
-                            <div className="rounded-2xl bg-subtle p-4 space-y-2.5">
-                                <div className="bg-surface border border-line rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-sm text-ink max-w-[85%]">
-                                    Just dropped a new reel from the campus tech fest!
+                            <div className="flex items-center gap-4">
+                                <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#ffb703] to-[#7c3aed] flex items-center justify-center animate-vinyl shrink-0 ring-4 ring-white/10">
+                                    <div className="w-5 h-5 rounded-full bg-[#1b1714]" />
                                 </div>
-                                <div className="bg-accent text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-sm max-w-[85%] ml-auto">
-                                    Love the pacing—sharing it to our group right now.
-                                </div>
-                                <div className="bg-surface border border-line rounded-2xl rounded-tl-sm px-3.5 py-2 text-xs text-muted max-w-[75%]">
-                                    Bittu AI suggested 8 fresh hooks for your follow-up blog.
+                                <div className="min-w-0">
+                                    <p className="font-display font-bold text-base truncate">Evening Acoustic</p>
+                                    <p className="text-xs text-white/65">@rohan · Audio Room</p>
                                 </div>
                             </div>
+                        </div>
 
-                            <div className="grid grid-cols-3 gap-2.5 text-center">
-                                {[
-                                    ['Real-time', 'Socket.IO'],
-                                    ['PostgreSQL', 'Sequelize'],
-                                    ['AI Studio', 'Mistral']
-                                ].map(([k, v]) => (
-                                    <div key={k} className="rounded-2xl bg-subtle/70 border border-line/60 py-3 px-2">
-                                        <p className="text-xs font-bold text-ink">{k}</p>
-                                        <p className="text-[11px] text-muted mt-0.5">{v}</p>
-                                    </div>
-                                ))}
+                        {/* Quote Poster Card */}
+                        <div className="col-span-2 sm:col-span-1 rounded-[28px] bg-plum text-white p-5 sticker-shadow rotate-2 flex flex-col justify-between min-h-[160px]">
+                            <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/75">
+                                Essay Card
+                            </span>
+                            <p className="font-display text-lg font-bold leading-snug mt-3">
+                                “Good UI feels like a cozy café where ideas bounce off the walls.”
+                            </p>
+                            <p className="text-xs text-white/80 mt-3">@meera · 2 min read</p>
+                        </div>
+
+                        {/* Live Chat Pill Card */}
+                        <div className="col-span-2 rounded-[28px] bg-surface border-2 border-line p-5 card-shadow flex flex-col sm:flex-row sm:items-center gap-4">
+                            <div className="flex-1 space-y-2">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-teal">
+                                    <span className="w-2 h-2 rounded-full bg-teal animate-pulse" />
+                                    Live Room · B.Tech Builders
+                                </span>
+                                <div className="bg-subtle rounded-2xl px-4 py-2.5 text-sm font-medium text-ink">
+                                    Wait—the new bento lounge & vinyl player look insane!
+                                </div>
+                                <div className="bg-accent text-white rounded-2xl px-4 py-2.5 text-sm font-semibold ml-auto w-fit">
+                                    Dropping our demo video in Cinema now
+                                </div>
+                            </div>
+                            <div className="flex sm:flex-col items-center gap-2 shrink-0">
+                                <span className="px-3 py-1.5 rounded-xl bg-amber-soft text-ink text-xs font-extrabold">
+                                    ⚡ 142 Sparks
+                                </span>
+                                <span className="px-3 py-1.5 rounded-xl bg-teal-soft text-teal text-xs font-extrabold">
+                                    Bittu Ready
+                                </span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Feature Grid */}
+                {/* Color-Blocked Feature Ribbon */}
                 <section className="mt-16 grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                    {FEATURES.map((feat) => {
-                        const Icon = feat.icon;
+                    {DECK.map((card) => {
+                        const Icon = card.icon;
                         return (
                             <div
-                                key={feat.title}
-                                className="rounded-3xl bg-surface border border-line p-5 hover:border-accent/40 transition card-shadow"
+                                key={card.title}
+                                className={`rounded-[26px] p-5 transition-transform hover:-translate-y-1 sticker-shadow ${card.bg}`}
                             >
-                                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center mb-3.5 ${feat.tone}`}>
+                                <div className="w-10 h-10 rounded-xl bg-black/10 flex items-center justify-center mb-3.5">
                                     <Icon className="w-5 h-5" />
                                 </div>
-                                <h3 className="text-sm font-bold text-ink">{feat.title}</h3>
-                                <p className="mt-1.5 text-xs text-muted leading-relaxed">{feat.desc}</p>
+                                <h3 className="font-display text-base font-bold">{card.title}</h3>
+                                <p className="mt-1.5 text-xs opacity-85 leading-relaxed">{card.desc}</p>
                             </div>
                         );
                     })}

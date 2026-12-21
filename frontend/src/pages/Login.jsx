@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { FiUser, FiLock, FiEye, FiEyeOff, FiSun, FiMoon } from 'react-icons/fi';
+import { FiUser, FiLock, FiEye, FiEyeOff, FiSun, FiMoon, FiZap } from 'react-icons/fi';
 import { apiFetch } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -22,8 +22,7 @@ export default function Login() {
     const [submitting, setSubmitting] = useState(false);
 
     if (isAuthenticated) {
-        const dest = location.state?.from?.pathname || '/';
-        return <Navigate to={dest} replace />;
+        return <Navigate to={location.state?.from?.pathname || '/'} replace />;
     }
 
     const handleSubmit = async (e) => {
@@ -37,9 +36,8 @@ export default function Login() {
                 skipAuthRedirect: true
             });
             login(data.token, data.user);
-            toast.success(`Welcome back, ${data.user.fullname || data.user.username}!`);
-            const dest = location.state?.from?.pathname || '/';
-            navigate(dest, { replace: true });
+            toast.success(`Welcome to the lounge, ${data.user.fullname || data.user.username}!`);
+            navigate(location.state?.from?.pathname || '/', { replace: true });
         } catch (err) {
             setError(err.message || 'Invalid credentials');
         } finally {
@@ -48,95 +46,114 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen bg-canvas text-ink flex flex-col">
-            <header className="max-w-6xl w-full mx-auto px-5 h-16 flex items-center justify-between">
+        <div className="min-h-screen studio-mesh text-ink flex flex-col">
+            <header className="max-w-6xl w-full mx-auto px-5 h-20 flex items-center justify-between">
                 <Link to="/get-started"><BrandLogo /></Link>
                 <button
                     type="button"
                     onClick={toggleTheme}
                     aria-label="Toggle theme"
-                    className="w-9 h-9 rounded-full border border-line bg-surface flex items-center justify-center text-muted hover:text-ink transition"
+                    className="w-10 h-10 rounded-xl border-2 border-line bg-surface flex items-center justify-center text-ink hover:border-accent transition"
                 >
-                    {isDark ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
+                    {isDark ? <FiSun className="w-4 h-4 text-amber" /> : <FiMoon className="w-4 h-4 text-plum" />}
                 </button>
             </header>
 
             <main className="flex-1 flex items-center justify-center p-5">
-                <div className="w-full max-w-md rounded-3xl bg-surface border border-line p-7 sm:p-8 card-shadow">
-                    <div className="text-center mb-7">
-                        <h1 className="font-display text-2xl font-bold tracking-tight">Welcome back</h1>
-                        <p className="mt-1.5 text-sm text-muted">Sign in to continue to Samvaad</p>
+                <div className="w-full max-w-4xl grid md:grid-cols-12 rounded-[32px] overflow-hidden border-2 border-line bg-surface pop-shadow">
+                    {/* Expressive Poster Side */}
+                    <div className="hidden md:flex md:col-span-5 bg-gradient-to-br from-accent via-[#ff7b4a] to-amber p-8 text-white flex-col justify-between">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/20 text-xs font-extrabold uppercase tracking-wider w-fit">
+                            <FiZap className="w-3.5 h-3.5" /> Back in the room
+                        </span>
+                        <div className="space-y-3">
+                            <h2 className="font-display text-3xl font-bold leading-tight">
+                                Pick up the conversation right where it sparked.
+                            </h2>
+                            <p className="text-sm text-white/90 leading-relaxed">
+                                Your essays, spinning tracks, cinema queue, and live rooms are waiting.
+                            </p>
+                        </div>
+                        <div className="rounded-2xl bg-white/15 backdrop-blur-sm p-3.5 text-xs font-semibold">
+                            Demo login: <span className="underline">demo</span> / <span className="underline">Samvaad123</span>
+                        </div>
                     </div>
 
-                    {error && (
-                        <div className="mb-5 px-4 py-3 rounded-2xl bg-rose-soft border border-rose/25 text-rose text-sm font-medium">
-                            {error}
-                        </div>
-                    )}
+                    {/* Form Side */}
+                    <div className="md:col-span-7 p-7 sm:p-10">
+                        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">Sign in</h1>
+                        <p className="mt-1 text-sm text-muted">Enter your username or email to step inside Samvaad.</p>
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <div>
-                            <label htmlFor="login-username" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
-                                Username or email
-                            </label>
-                            <div className="relative">
-                                <FiUser className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-                                <input
-                                    id="login-username"
-                                    type="text"
-                                    required
-                                    autoComplete="username"
-                                    value={username}
-                                    onChange={(e) => setUsername(e.target.value)}
-                                    placeholder="e.g. demo or demo@samvaad.app"
-                                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-subtle border border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm outline-none transition"
-                                />
+                        {error && (
+                            <div className="mt-5 px-4 py-3 rounded-2xl bg-accent-soft border border-accent/30 text-accent text-sm font-semibold">
+                                {error}
                             </div>
-                        </div>
+                        )}
 
-                        <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                                <label htmlFor="login-password" className="text-xs font-semibold text-muted uppercase tracking-wider">
-                                    Password
+                        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                            <div>
+                                <label htmlFor="login-username" className="block text-xs font-extrabold text-muted uppercase tracking-wider mb-1.5">
+                                    Username or email
                                 </label>
-                                <Link to="/forgot-password" className="text-xs font-semibold text-accent hover:underline">
-                                    Forgot password?
-                                </Link>
+                                <div className="relative">
+                                    <FiUser className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="login-username"
+                                        type="text"
+                                        required
+                                        autoComplete="username"
+                                        value={username}
+                                        onChange={(e) => setUsername(e.target.value)}
+                                        placeholder="demo"
+                                        className="w-full pl-10 pr-4 py-3 rounded-2xl bg-subtle border-2 border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm font-medium outline-none transition"
+                                    />
+                                </div>
                             </div>
-                            <div className="relative">
-                                <FiLock className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-                                <input
-                                    id="login-password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    required
-                                    autoComplete="current-password"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Enter your password"
-                                    className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-subtle border border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm outline-none transition"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword((v) => !v)}
-                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
-                                >
-                                    {showPassword ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
-                                </button>
+
+                            <div>
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label htmlFor="login-password" className="text-xs font-extrabold text-muted uppercase tracking-wider">
+                                        Password
+                                    </label>
+                                    <Link to="/forgot-password" className="text-xs font-bold text-teal hover:underline">
+                                        Forgot password?
+                                    </Link>
+                                </div>
+                                <div className="relative">
+                                    <FiLock className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="login-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        required
+                                        autoComplete="current-password"
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
+                                        placeholder="Enter your password"
+                                        className="w-full pl-10 pr-10 py-3 rounded-2xl bg-subtle border-2 border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm font-medium outline-none transition"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+                                    >
+                                        {showPassword ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
+                                    </button>
+                                </div>
                             </div>
-                        </div>
 
-                        <Button type="submit" loading={submitting} size="lg" className="w-full mt-2">
-                            Sign in
-                        </Button>
-                    </form>
+                            <Button type="submit" loading={submitting} size="lg" className="w-full mt-2">
+                                Enter the Lounge
+                            </Button>
+                        </form>
 
-                    <p className="mt-6 text-center text-sm text-muted">
-                        New to Samvaad?{' '}
-                        <Link to="/signup" className="font-semibold text-accent hover:underline">
-                            Create an account
-                        </Link>
-                    </p>
+                        <p className="mt-6 text-center text-sm text-muted">
+                            First time here?{' '}
+                            <Link to="/signup" className="font-bold text-accent hover:underline">
+                                Claim your studio
+                            </Link>
+                        </p>
+                    </div>
                 </div>
             </main>
         </div>

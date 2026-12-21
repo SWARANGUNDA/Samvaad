@@ -12,7 +12,7 @@ export default function Messages() {
     const [showNewGroup, setShowNewGroup] = useState(false);
 
     return (
-        <div className="h-[calc(100vh-3.5rem-4rem)] md:h-screen flex overflow-hidden">
+        <div className="max-w-[1380px] mx-auto h-[calc(100vh-6rem-5rem)] md:h-[calc(100vh-6rem)] rounded-[28px] border-2 border-line bg-surface overflow-hidden card-shadow flex">
             {/* Conversation List */}
             <div className={`${selectedChat ? 'hidden md:block' : 'block'} w-full md:w-80 lg:w-96 shrink-0 h-full`}>
                 <ChatList

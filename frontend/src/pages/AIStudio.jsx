@@ -366,19 +366,20 @@ export default function AIStudio({ defaultTab = 'chat' }) {
     const [tab, setTab] = useState(defaultTab);
 
     return (
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-10 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-5 pb-10 space-y-5">
+            <div className="rounded-[30px] bg-gradient-to-r from-plum via-[#8b5cf6] to-accent text-white p-6 sticker-shadow flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <h1 className="font-display text-2xl font-bold tracking-tight">AI Studio</h1>
-                    <p className="text-sm text-muted">Chat with Bittu or brainstorm viral content ideas</p>
+                    <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber">Creative Lab · Mistral AI</p>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">Bittu AI Studio</h1>
+                    <p className="text-sm text-white/85">Riff on ideas, catch trends, or chat like a creative co-pilot</p>
                 </div>
 
-                <div className="inline-flex p-1 rounded-2xl bg-subtle border border-line self-start">
+                <div className="inline-flex p-1 rounded-2xl bg-black/20 backdrop-blur-sm self-start">
                     <button
                         type="button"
                         onClick={() => setTab('chat')}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                            tab === 'chat' ? 'bg-surface text-accent shadow-sm' : 'text-muted hover:text-ink'
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition ${
+                            tab === 'chat' ? 'bg-white text-[#1b1714] shadow-sm' : 'text-white/85 hover:text-white'
                         }`}
                     >
                         <FiMessageSquare className="w-4 h-4" /> Bittu Chat
@@ -386,11 +387,11 @@ export default function AIStudio({ defaultTab = 'chat' }) {
                     <button
                         type="button"
                         onClick={() => setTab('ideas')}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                            tab === 'ideas' ? 'bg-surface text-accent shadow-sm' : 'text-muted hover:text-ink'
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition ${
+                            tab === 'ideas' ? 'bg-amber text-[#1b1714] shadow-sm' : 'text-white/85 hover:text-white'
                         }`}
                     >
-                        <FiZap className="w-4 h-4" /> Content AI
+                        <FiZap className="w-4 h-4" /> Idea Lab
                     </button>
                 </div>
             </div>

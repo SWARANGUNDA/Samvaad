@@ -10,7 +10,7 @@ const logger = require('./utils/logger');
 let io;
 
 function getAllowedOrigins() {
-    const raw = process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080';
+    const raw = process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:8080';
     return raw.split(',').map(o => o.trim()).filter(Boolean);
 }
 
