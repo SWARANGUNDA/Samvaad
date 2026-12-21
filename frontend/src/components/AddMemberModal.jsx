@@ -1,182 +1,120 @@
-import React, { useState, useEffect } from 'react';
-import { API_BASE_URL } from '../config/api';
-import { FiX, FiSearch, FiUsers } from 'react-icons/fi';
-import './AddMemberModal.css';
+import { useState, useEffect } from 'react';
+import { FiSearch, FiCheck } from 'react-icons/fi';
+import { apiFetch } from '../config/api';
+import { useToast } from '../context/ToastContext';
+import Modal from './ui/Modal';
+import Avatar from './ui/Avatar';
+import Button from './ui/Button';
+import { Spinner } from './ui/Feedback';
 
-const AddMemberModal = ({ isOpen, onClose, conversationId, existingMemberIds, onMembersAdded }) => {
-    const [searchQuery, setSearchQuery] = useState('');
-    const [allUsers, setAllUsers] = useState([]);
-    const [selectedUsers, setSelectedUsers] = useState([]);
-    const [loading, setLoading] = useState(false);
+export default function AddMemberModal({ conversationId, existingMemberIds = [], onClose, onAdded }) {
+    const toast = useToast();
+    const [query, setQuery] = useState('');
+    const [users, setUsers] = useState([]);
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [adding, setAdding] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            fetchUsers();
-        }
-    }, [isOpen]);
-
-    const fetchUsers = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            // Fetch followers/following as potential group members
-            const res = await fetch(`${API_BASE_URL}/users/followers-following`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                // Filter out users who are already members
-                if (Array.isArray(data)) {
-                    const availableUsers = data.filter(user => !existingMemberIds.includes(user.id));
-                    setAllUsers(availableUsers);
-                } else {
-                    console.error('Unexpected data format:', data);
-                    setAllUsers([]);
-                }
-            } else {
-                // Fallback: try to get users via search
-                const searchRes = await fetch(`${API_BASE_URL}/users/search?q=a`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (searchRes.ok) {
-                    const searchData = await searchRes.json();
-                    const availableUsers = searchData.filter(user => !existingMemberIds.includes(user.id));
-                    setAllUsers(availableUsers);
-                }
+        let active = true;
+        const load = async () => {
+            setLoading(true);
+            try {
+                const endpoint = query.trim()
+                    ? `/users/search?q=${encodeURIComponent(query.trim())}`
+                    : '/users/followers-following';
+                const data = await apiFetch(endpoint);
+                const list = Array.isArray(data) ? data : [];
+                if (active) setUsers(list.filter((u) => !existingMemberIds.includes(u.id)));
+            } catch {
+                if (active) setUsers([]);
+            } finally {
+                if (active) setLoading(false);
             }
-        } catch (err) {
-            console.error('Failed to fetch users:', err);
-        }
+        };
+        const timer = setTimeout(load, query.trim() ? 250 : 0);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [query, existingMemberIds]);
+
+    const toggle = (id) => {
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     };
 
-    const toggleUser = (userId) => {
-        setSelectedUsers(prev =>
-            prev.includes(userId)
-                ? prev.filter(id => id !== userId)
-                : [...prev, userId]
-        );
-    };
-
-    const handleAddMembers = async () => {
-        if (selectedUsers.length === 0) {
-            alert('Please select at least one member');
-            return;
-        }
-
-        setLoading(true);
+    const handleAdd = async () => {
+        if (selectedIds.length === 0) return;
+        setAdding(true);
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/groups/${conversationId}/members`, {
+            await apiFetch(`/groups/${conversationId}/members`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    memberIds: selectedUsers
-                })
+                body: { memberIds: selectedIds }
             });
-
-            if (res.ok) {
-                onMembersAdded();
-                handleClose();
-            } else {
-                const data = await res.json();
-                alert(data.error || 'Failed to add members');
-            }
+            toast.success('Members added to group');
+            onAdded?.();
+            onClose?.();
         } catch (err) {
-            console.error('Add members error:', err);
-            alert('Failed to add members');
+            toast.error(err.message || 'Could not add members');
         } finally {
-            setLoading(false);
+            setAdding(false);
         }
     };
-
-    const handleClose = () => {
-        setSearchQuery('');
-        setSelectedUsers([]);
-        onClose();
-    };
-
-    const filteredUsers = allUsers.filter(user =>
-        user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (user.fullname && user.fullname.toLowerCase().includes(searchQuery.toLowerCase()))
-    );
-
-    if (!isOpen) return null;
 
     return (
-        <>
-            <div className="modal-overlay" onClick={handleClose}></div>
-            <div className="add-member-modal">
-                <div className="modal-header">
-                    <h2>Add Members</h2>
-                    <FiX className="close-icon" onClick={handleClose} />
-                </div>
-
-                <div className="modal-body">
-                    <div className="section-header">
-                        <span>Select Members</span>
-                        <span className="member-count">{selectedUsers.length} selected</span>
-                    </div>
-
-                    <div className="search-box">
-                        <FiSearch />
-                        <input
-                            type="text"
-                            placeholder="Search users..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                    </div>
-
-                    <div className="users-list">
-                        {filteredUsers.length > 0 ? (
-                            filteredUsers.map(user => (
-                                <div
-                                    key={user.id}
-                                    className="user-item"
-                                    onClick={() => toggleUser(user.id)}
-                                >
-                                    <div className="user-avatar">
-                                        {user.profilePic ? (
-                                            <img src={user.profilePic} alt={user.username} />
-                                        ) : (
-                                            <FiUsers />
-                                        )}
-                                    </div>
-                                    <div className="user-info">
-                                        <div className="username">{user.username}</div>
-                                        <div className="user-email">{user.email || user.fullname}</div>
-                                    </div>
-                                    <input
-                                        type="checkbox"
-                                        checked={selectedUsers.includes(user.id)}
-                                        onChange={() => { }}
-                                        className="user-checkbox"
-                                    />
-                                </div>
-                            ))
-                        ) : (
-                            <div className="no-users">
-                                <p>No users available to add</p>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                <div className="modal-footer">
-                    <button className="btn-cancel" onClick={handleClose}>Cancel</button>
-                    <button
-                        className="btn-create"
-                        onClick={handleAddMembers}
-                        disabled={loading || selectedUsers.length === 0}
-                    >
-                        {loading ? 'Adding...' : `Add ${selectedUsers.length > 0 ? selectedUsers.length : ''} Member${selectedUsers.length !== 1 ? 's' : ''}`}
-                    </button>
-                </div>
+        <Modal open onClose={onClose} title="Add members" maxWidth="max-w-sm">
+            <div className="relative mb-3">
+                <FiSearch className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search people to add..."
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
+                />
             </div>
-        </>
-    );
-};
 
-export default AddMemberModal;
+            <div className="max-h-60 overflow-y-auto space-y-1 pr-1 mb-4">
+                {loading ? (
+                    <Spinner size="sm" />
+                ) : users.length === 0 ? (
+                    <p className="text-sm text-muted text-center py-6">No eligible users found.</p>
+                ) : (
+                    users.map((u) => {
+                        const selected = selectedIds.includes(u.id);
+                        return (
+                            <button
+                                key={u.id}
+                                type="button"
+                                onClick={() => toggle(u.id)}
+                                className={`w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition ${
+                                    selected ? 'bg-accent-soft border border-accent/30' : 'hover:bg-subtle border border-transparent'
+                                }`}
+                            >
+                                <Avatar src={u.profilePic} name={u.fullname || u.username} size="sm" />
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold text-ink truncate">@{u.username}</p>
+                                    {u.fullname && <p className="text-xs text-muted truncate">{u.fullname}</p>}
+                                </div>
+                                <span
+                                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                        selected ? 'bg-accent border-accent text-white' : 'border-line'
+                                    }`}
+                                >
+                                    {selected && <FiCheck className="w-3 h-3" />}
+                                </span>
+                            </button>
+                        );
+                    })
+                )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
+                <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                <Button loading={adding} disabled={selectedIds.length === 0} onClick={handleAdd}>
+                    Add ({selectedIds.length})
+                </Button>
+            </div>
+        </Modal>
+    );
+}

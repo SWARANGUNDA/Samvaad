@@ -1,16 +1,22 @@
-import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { Spinner } from './ui/Feedback';
 
-const ProtectedRoute = ({ children }) => {
-    const token = localStorage.getItem('token');
+export default function ProtectedRoute({ children }) {
+    const { isAuthenticated, loading } = useAuth();
     const location = useLocation();
 
-    if (!token) {
-        // Redirect to login but save the attempted location
-        return <Navigate to="/login" state={{ from: location }} replace />;
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-canvas">
+                <Spinner size="lg" label="Loading Samvaad..." />
+            </div>
+        );
+    }
+
+    if (!isAuthenticated) {
+        return <Navigate to="/get-started" state={{ from: location }} replace />;
     }
 
     return children;
-};
-
-export default ProtectedRoute;
+}

@@ -1,42 +1,42 @@
 const rateLimit = require('express-rate-limit');
 
-// General API rate limiter - 2000 requests per 15 minutes (increased for dev)
+const isDev = process.env.NODE_ENV !== 'production';
+
+// General API rate limiter
 const apiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 2000, // Limit each IP to 2000 requests per windowMs
-    message: 'Too many requests from this IP, please try again later.',
-    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || String(15 * 60 * 1000), 10),
+    max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || (isDev ? '2000' : '600'), 10),
+    message: { error: 'Too many requests from this IP, please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false
 });
 
-// Strict limiter for authentication routes - 10 requests per 15 minutes (increased for dev)
+// Strict limiter for authentication & password reset endpoints
 const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // Limit each IP to 100 login/signup requests per windowMs
-    message: {
-        error: 'Too many login attempts from this IP, please try again after 15 minutes'
-    },
+    windowMs: 15 * 60 * 1000,
+    max: isDev ? 50 : 15,
+    message: { error: 'Too many authentication attempts. Please try again after 15 minutes.' },
     standardHeaders: true,
     legacyHeaders: false,
-    skipSuccessfulRequests: true, // Don't count successful requests
+    skipSuccessfulRequests: true
 });
 
-// Chatbot limiter - 30 messages per minute
+// Chatbot / AI studio limiter
 const chatbotLimiter = rateLimit({
-    windowMs: 60 * 1000, // 1 minute
-    max: 60, // Limit each IP to 60 chatbot messages per minute
-    message: 'You are sending messages too quickly. Please slow down.',
+    windowMs: 60 * 1000,
+    max: 30,
+    message: { error: 'You are sending AI requests too quickly. Please slow down.' },
     standardHeaders: true,
-    legacyHeaders: false,
+    legacyHeaders: false
 });
 
-// Upload limiter - 100 uploads per hour
+// Upload limiter
 const uploadLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000, // 1 hour
-    max: 100, // Limit each IP to 100 uploads per hour
-    message: 'Too many uploads, please try again later.',
+    windowMs: 60 * 60 * 1000,
+    max: isDev ? 200 : 60,
+    message: { error: 'Too many uploads, please try again later.' },
     standardHeaders: true,
-    legacyHeaders: false,
+    legacyHeaders: false
 });
 
 module.exports = {

@@ -1,79 +1,128 @@
-import React, { useRef, useEffect, useState } from 'react';
-import { FiX, FiCamera } from 'react-icons/fi';
-import './CameraModal.css';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { FiCamera, FiRefreshCw, FiCheck, FiX } from 'react-icons/fi';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
 
-const CameraModal = ({ isOpen, onClose, onCapture }) => {
+export default function CameraModal({ onClose, onCapture }) {
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
-    const [stream, setStream] = useState(null);
+    const streamRef = useRef(null);
+
+    const [facingMode, setFacingMode] = useState('user');
+    const [capturedDataUrl, setCapturedDataUrl] = useState(null);
+    const [capturedFile, setCapturedFile] = useState(null);
+    const [error, setError] = useState('');
+
+    const stopStream = useCallback(() => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((track) => track.stop());
+            streamRef.current = null;
+        }
+    }, []);
 
     useEffect(() => {
-        if (isOpen) {
-            startCamera();
-        } else {
-            stopCamera();
-        }
-        return () => stopCamera();
-    }, [isOpen]);
+        if (capturedDataUrl) return;
+        let cancelled = false;
 
-    const startCamera = async () => {
-        try {
-            const mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
-            setStream(mediaStream);
-            if (videoRef.current) {
-                videoRef.current.srcObject = mediaStream;
+        async function openCamera() {
+            stopStream();
+            try {
+                const mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                if (cancelled) {
+                    mediaStream.getTracks().forEach((t) => t.stop());
+                    return;
+                }
+                streamRef.current = mediaStream;
+                setError('');
+                if (videoRef.current) {
+                    videoRef.current.srcObject = mediaStream;
+                }
+            } catch {
+                if (!cancelled) {
+                    setError('Could not access your camera. Please grant camera permissions or upload a file instead.');
+                }
             }
-        } catch (err) {
-            console.error("Error accessing camera:", err);
-            alert("Could not access camera. Please ensure you have granted permission.");
-            onClose();
         }
+
+        openCamera();
+        return () => {
+            cancelled = true;
+            stopStream();
+        };
+    }, [facingMode, capturedDataUrl, stopStream]);
+
+    const handleCapture = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas) return;
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        setCapturedDataUrl(dataUrl);
+        canvas.toBlob((blob) => {
+            if (blob) {
+                setCapturedFile(new File([blob], `samvaad-camera-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+            }
+        }, 'image/jpeg', 0.9);
+        stopStream();
     };
 
-    const stopCamera = () => {
-        if (stream) {
-            stream.getTracks().forEach(track => track.stop());
-            setStream(null);
+    const handleConfirm = () => {
+        if (capturedFile) {
+            onCapture?.(capturedFile);
         }
+        stopStream();
+        onClose?.();
     };
 
-    const capturePhoto = () => {
-        if (videoRef.current && canvasRef.current) {
-            const video = videoRef.current;
-            const canvas = canvasRef.current;
-            const context = canvas.getContext('2d');
-
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            const imageUrl = canvas.toDataURL('image/jpeg');
-            onCapture(imageUrl);
-            onClose();
-        }
+    const handleClose = () => {
+        stopStream();
+        onClose?.();
     };
-
-    if (!isOpen) return null;
 
     return (
-        <div className="camera-modal-overlay">
-            <div className="camera-modal">
-                <div className="camera-header">
-                    <h3>Take Photo</h3>
-                    <button onClick={onClose} className="close-btn"><FiX /></button>
-                </div>
-                <div className="camera-view">
-                    <video ref={videoRef} autoPlay playsInline muted className="camera-video"></video>
-                    <canvas ref={canvasRef} style={{ display: 'none' }}></canvas>
-                </div>
-                <div className="camera-controls">
-                    <button onClick={capturePhoto} className="capture-btn">
-                        <div className="capture-inner"></div>
-                    </button>
-                </div>
+        <Modal open onClose={handleClose} title="Take a Photo" maxWidth="max-w-lg" padding={false}>
+            <div className="bg-black relative aspect-[4/3] flex items-center justify-center overflow-hidden">
+                {error ? (
+                    <p className="text-sm text-white/80 text-center px-6">{error}</p>
+                ) : capturedDataUrl ? (
+                    <img src={capturedDataUrl} alt="Captured preview" className="w-full h-full object-cover" />
+                ) : (
+                    <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                )}
+                <canvas ref={canvasRef} className="hidden" />
             </div>
-        </div>
-    );
-};
 
-export default CameraModal;
+            <div className="p-4 flex items-center justify-center gap-3 bg-surface border-t border-line">
+                {capturedDataUrl ? (
+                    <>
+                        <Button variant="secondary" onClick={() => { setCapturedDataUrl(null); setCapturedFile(null); }}>
+                            <FiX className="w-4 h-4" /> Retake
+                        </Button>
+                        <Button onClick={handleConfirm} disabled={!capturedFile}>
+                            <FiCheck className="w-4 h-4" /> Use photo
+                        </Button>
+                    </>
+                ) : (
+                    <>
+                        <Button
+                            variant="secondary"
+                            onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
+                            disabled={Boolean(error)}
+                        >
+                            <FiRefreshCw className="w-4 h-4" /> Flip
+                        </Button>
+                        <Button onClick={handleCapture} disabled={Boolean(error)}>
+                            <FiCamera className="w-4 h-4" /> Capture
+                        </Button>
+                    </>
+                )}
+            </div>
+        </Modal>
+    );
+}

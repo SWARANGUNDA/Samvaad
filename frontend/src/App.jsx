@@ -1,139 +1,92 @@
-import React from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import Layout from './components/Layout';
-import Feed from './components/Feed';
-import VideoPlayer from './components/VideoPlayer';
-import Login from './pages/Login';
-import Signup from './pages/Signup';
-import ForgotPassword from './pages/ForgotPassword';
-import Explore from './pages/Explore';
-import FullView from './pages/FullView';
-import Messages from './pages/Messages';
-import Profile from './pages/Profile';
-import Settings from './pages/Settings';
-import Analytics from './pages/Analytics';
-import History from './pages/History';
-import Create from './pages/Create';
-import Notifications from './pages/Notifications';
-import Chatbot from './pages/Chatbot';
-import ProtectedRoute from './components/ProtectedRoute';
-import ErrorBoundary from './components/ErrorBoundary';
-import ChatbotButton from './components/ChatbotButton';
 import { ThemeProvider } from './context/ThemeContext';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 import { SocketProvider } from './context/SocketContext';
+import ErrorBoundary from './components/ErrorBoundary';
+import ProtectedRoute from './components/ProtectedRoute';
+import Layout from './components/Layout';
+import { Spinner } from './components/ui/Feedback';
 
-function App() {
-  return (
-    <ErrorBoundary>
-      <ThemeProvider>
-        <SocketProvider>
-          <Router>
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
+// Lazy-loaded routes for fast initial load & clean code splitting
+const GetStarted = lazy(() => import('./pages/GetStarted'));
+const Login = lazy(() => import('./pages/Login'));
+const Signup = lazy(() => import('./pages/Signup'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const Feed = lazy(() => import('./components/Feed'));
+const Explore = lazy(() => import('./pages/Explore'));
+const FullView = lazy(() => import('./pages/FullView'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Create = lazy(() => import('./pages/Create'));
+const AIStudio = lazy(() => import('./pages/AIStudio'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Settings = lazy(() => import('./pages/Settings'));
+const History = lazy(() => import('./pages/History'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
-              <Route path="/" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Feed />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/explore" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Explore />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/reels" element={
-                <ProtectedRoute>
-                  <FullView />
-                </ProtectedRoute>
-              } />
-              <Route path="/messages" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Messages />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/profile" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Profile />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/profile/:userId" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Profile />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/settings" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Settings />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/analytics" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Analytics />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/history" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <History />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/video" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <VideoPlayer />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/post/:postId" element={
-                <ProtectedRoute>
-                  <FullView />
-                </ProtectedRoute>
-              } />
-              <Route path="/create" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Create />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/notifications" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Notifications />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-              <Route path="/chatbot" element={
-                <ProtectedRoute>
-                  <Layout>
-                    <Chatbot />
-                  </Layout>
-                </ProtectedRoute>
-              } />
-            </Routes>
-            <ChatbotButton />
-          </Router>
-        </SocketProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
-  );
+function PageFallback() {
+    return (
+        <div className="min-h-[60vh] flex items-center justify-center">
+            <Spinner size="md" label="Loading..." />
+        </div>
+    );
 }
 
-export default App;
+function ProtectedLayout({ children }) {
+    return (
+        <ProtectedRoute>
+            <Layout>{children}</Layout>
+        </ProtectedRoute>
+    );
+}
+
+export default function App() {
+    return (
+        <ErrorBoundary>
+            <ThemeProvider>
+                <AuthProvider>
+                    <ToastProvider>
+                        <SocketProvider>
+                            <Router>
+                                <Suspense fallback={<PageFallback />}>
+                                    <Routes>
+                                        {/* Public Auth & Landing */}
+                                        <Route path="/get-started" element={<GetStarted />} />
+                                        <Route path="/login" element={<Login />} />
+                                        <Route path="/signup" element={<Signup />} />
+                                        <Route path="/forgot-password" element={<ForgotPassword />} />
+                                        <Route path="/reset-password" element={<ResetPassword />} />
+
+                                        {/* Core App */}
+                                        <Route path="/" element={<ProtectedLayout><Feed /></ProtectedLayout>} />
+                                        <Route path="/explore" element={<ProtectedLayout><Explore /></ProtectedLayout>} />
+                                        <Route path="/reels" element={<ProtectedRoute><FullView mode="reels" /></ProtectedRoute>} />
+                                        <Route path="/post/:postId" element={<ProtectedRoute><FullView mode="single" /></ProtectedRoute>} />
+                                        <Route path="/messages" element={<ProtectedLayout><Messages /></ProtectedLayout>} />
+                                        <Route path="/notifications" element={<ProtectedLayout><Notifications /></ProtectedLayout>} />
+                                        <Route path="/create" element={<ProtectedLayout><Create /></ProtectedLayout>} />
+                                        <Route path="/ai" element={<ProtectedLayout><AIStudio /></ProtectedLayout>} />
+                                        <Route path="/chatbot" element={<ProtectedLayout><AIStudio defaultTab="chat" /></ProtectedLayout>} />
+                                        <Route path="/content-ai" element={<ProtectedLayout><AIStudio defaultTab="ideas" /></ProtectedLayout>} />
+                                        <Route path="/analytics" element={<ProtectedLayout><Analytics /></ProtectedLayout>} />
+                                        <Route path="/profile" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
+                                        <Route path="/profile/:userId" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
+                                        <Route path="/settings" element={<ProtectedLayout><Settings /></ProtectedLayout>} />
+                                        <Route path="/history" element={<ProtectedLayout><History /></ProtectedLayout>} />
+
+                                        {/* 404 */}
+                                        <Route path="*" element={<NotFound />} />
+                                    </Routes>
+                                </Suspense>
+                            </Router>
+                        </SocketProvider>
+                    </ToastProvider>
+                </AuthProvider>
+            </ThemeProvider>
+        </ErrorBoundary>
+    );
+}

@@ -12,10 +12,8 @@ const Like = sequelize.define('Like', {
     }
 }, {
     indexes: [
-        {
-            unique: true,
-            fields: ['postId', 'userId']
-        }
+        { unique: true, fields: ['postId', 'userId'] },
+        { fields: ['userId', 'createdAt'] }
     ]
 });
 

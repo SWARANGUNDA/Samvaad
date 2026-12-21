@@ -1,6 +1,7 @@
-import React from 'react';
+import { Component } from 'react';
+import { FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 
-class ErrorBoundary extends React.Component {
+export default class ErrorBoundary extends Component {
     constructor(props) {
         super(props);
         this.state = { hasError: false, error: null };
@@ -10,47 +11,42 @@ class ErrorBoundary extends React.Component {
         return { hasError: true, error };
     }
 
-    componentDidCatch(error, errorInfo) {
-        console.error('ErrorBoundary caught an error:', error, errorInfo);
-    }
-
     render() {
         if (this.state.hasError) {
             return (
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    height: '100vh',
-                    fontFamily: 'Arial, sans-serif',
-                    padding: '20px',
-                    textAlign: 'center'
-                }}>
-                    <h1 style={{ color: '#e74c3c' }}>Something went wrong</h1>
-                    <p style={{ color: '#7f8c8d', marginBottom: '20px' }}>
-                        {this.state.error?.message || 'An unexpected error occurred'}
-                    </p>
-                    <button
-                        onClick={() => window.location.href = '/login'}
-                        style={{
-                            padding: '10px 20px',
-                            backgroundColor: '#3498db',
-                            color: 'white',
-                            border: 'none',
-                            borderRadius: '5px',
-                            cursor: 'pointer',
-                            fontSize: '16px'
-                        }}
-                    >
-                        Go to Login
-                    </button>
+                <div className="min-h-screen bg-canvas text-ink flex items-center justify-center p-6">
+                    <div className="max-w-md w-full rounded-3xl bg-surface border border-line p-8 text-center card-shadow">
+                        <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-soft text-rose flex items-center justify-center mb-4">
+                            <FiAlertTriangle className="w-7 h-7" />
+                        </div>
+                        <h1 className="text-xl font-bold font-display">Something went wrong</h1>
+                        <p className="mt-2 text-sm text-muted leading-relaxed">
+                            {this.state.error?.message || 'An unexpected error interrupted this screen.'}
+                        </p>
+                        <div className="mt-6 flex items-center justify-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => this.setState({ hasError: false, error: null })}
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent-hover transition"
+                            >
+                                <FiRefreshCw className="w-4 h-4" />
+                                Try again
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    this.setState({ hasError: false, error: null });
+                                    window.location.assign('/');
+                                }}
+                                className="px-4 py-2 rounded-xl bg-subtle text-ink text-sm font-semibold hover:opacity-85 transition"
+                            >
+                                Go home
+                            </button>
+                        </div>
+                    </div>
                 </div>
             );
         }
-
         return this.props.children;
     }
 }
-
-export default ErrorBoundary;

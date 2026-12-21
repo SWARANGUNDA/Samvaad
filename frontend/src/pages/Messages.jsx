@@ -1,82 +1,54 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ChatList from '../components/ChatList';
 import ChatWindow from '../components/ChatWindow';
-import { useSocket } from '../context/SocketContext';
-import './Messages.css';
+import CreateGroupModal from '../components/CreateGroupModal';
 
-const Messages = () => {
-    const [activeChat, setActiveChat] = useState(null);
-    const [onlineUsers, setOnlineUsers] = useState(new Set());
-    const socket = useSocket();
+export default function Messages() {
+    const [searchParams] = useSearchParams();
+    const initialConversationId = searchParams.get('conversationId');
 
-    useEffect(() => {
-        if (socket) {
-            socket.on('presence:update', (data) => {
-                console.log('Messages: Presence update received:', data);
-                setOnlineUsers(prev => {
-                    const newSet = new Set(prev);
-                    if (data.status === 'online') {
-                        newSet.add(data.userId);
-                    } else {
-                        newSet.delete(data.userId);
-                    }
-                    return newSet;
-                });
-            });
-        }
-        return () => {
-            if (socket) {
-                socket.off('presence:update');
-            }
-        };
-    }, [socket]);
-
-    const handleChatUpdated = (updatedChat) => {
-        setActiveChat(prev => {
-            if (!prev) return prev;
-
-            // Handle group chats
-            if (prev.type === 'group' && updatedChat.type === 'group') {
-                if (prev.conversationId === updatedChat.conversationId || prev.id === updatedChat.id) {
-                    return { ...prev, ...updatedChat };
-                }
-            }
-
-            // Handle direct chats
-            if (prev.type !== 'group' && updatedChat.type !== 'group') {
-                if (prev.user && updatedChat.user && prev.user.id === updatedChat.user.id) {
-                    return { ...prev, ...updatedChat };
-                }
-            }
-
-            return prev;
-        });
-    };
-
-    const handleInitialOnlineUsers = (users) => {
-        setOnlineUsers(prev => {
-            const newSet = new Set(prev);
-            users.forEach(id => newSet.add(id));
-            return newSet;
-        });
-    };
+    const [selectedChat, setSelectedChat] = useState(null);
+    const [showNewGroup, setShowNewGroup] = useState(false);
 
     return (
-        <div className={`messages-container ${activeChat ? 'chat-active' : ''}`}>
-            <ChatList
-                activeChatId={activeChat?.type === 'group' ? (activeChat?.conversationId || activeChat?.id) : activeChat?.user?.id}
-                onSelectChat={setActiveChat}
-                onlineUsers={onlineUsers}
-                onInitialOnlineUsers={handleInitialOnlineUsers}
-            />
-            <ChatWindow
-                chat={activeChat}
-                onBack={() => setActiveChat(null)}
-                onChatUpdated={handleChatUpdated}
-                onlineUsers={onlineUsers}
-            />
+        <div className="h-[calc(100vh-3.5rem-4rem)] md:h-screen flex overflow-hidden">
+            {/* Conversation List */}
+            <div className={`${selectedChat ? 'hidden md:block' : 'block'} w-full md:w-80 lg:w-96 shrink-0 h-full`}>
+                <ChatList
+                    selectedChat={selectedChat}
+                    onSelectChat={setSelectedChat}
+                    onOpenNewGroup={() => setShowNewGroup(true)}
+                    initialConversationId={initialConversationId}
+                />
+            </div>
+
+            {/* Active Chat Thread */}
+            <div className={`${selectedChat ? 'flex' : 'hidden md:flex'} flex-1 h-full min-w-0 flex-col`}>
+                <ChatWindow
+                    chat={selectedChat}
+                    onBack={() => setSelectedChat(null)}
+                    onConversationCreated={(convId) => {
+                        setSelectedChat((prev) => (prev ? { ...prev, conversationId: convId } : prev));
+                    }}
+                    onLeftGroup={() => setSelectedChat(null)}
+                />
+            </div>
+
+            {showNewGroup && (
+                <CreateGroupModal
+                    onClose={() => setShowNewGroup(false)}
+                    onGroupCreated={(group) => {
+                        window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'));
+                        setSelectedChat({
+                            type: 'group',
+                            conversationId: group.id,
+                            groupName: group.groupName,
+                            groupIcon: group.groupIcon
+                        });
+                    }}
+                />
+            )}
         </div>
     );
-};
-
-export default Messages;
+}

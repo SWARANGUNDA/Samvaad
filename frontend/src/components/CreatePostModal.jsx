@@ -1,291 +1,269 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { FiImage, FiArrowLeft, FiVideo, FiMusic, FiFileText, FiCamera } from 'react-icons/fi';
-import DefaultAvatar from './DefaultAvatar';
-import './CreatePostModal.css';
-import { API_BASE_URL } from '../config/api';
+import { useState, useEffect, useRef } from 'react';
+import { FiImage, FiVideo, FiMusic, FiFileText, FiUploadCloud, FiCamera, FiX } from 'react-icons/fi';
+import { apiFetch } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import Modal from './ui/Modal';
+import Avatar from './ui/Avatar';
+import Button from './ui/Button';
+import CameraModal from './CameraModal';
 
-const CreatePostModal = ({ isOpen, onClose }) => {
-    const [step, setStep] = useState(1); // 1: Category, 2: Content
-    const [category, setCategory] = useState(null);
-    const [selectedFile, setSelectedFile] = useState(null);
-    const [previewUrl, setPreviewUrl] = useState(null);
+const CATEGORIES = [
+    { key: 'post', label: 'Photo', icon: FiImage, accept: 'image/*' },
+    { key: 'video', label: 'Reel', icon: FiVideo, accept: 'video/*' },
+    { key: 'music', label: 'Music', icon: FiMusic, accept: 'audio/*' },
+    { key: 'blog', label: 'Blog', icon: FiFileText, accept: 'image/*' }
+];
+
+export function CreatePostForm({ onSuccess, onCancel }) {
+    const { user } = useAuth();
+    const toast = useToast();
+    const inputRef = useRef(null);
+
+    const [category, setCategory] = useState('post');
+    const [file, setFile] = useState(null);
+    const [previewUrl, setPreviewUrl] = useState('');
     const [caption, setCaption] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
-    const fileInputRef = useRef(null);
+    const [songTitle, setSongTitle] = useState('');
+    const [dragOver, setDragOver] = useState(false);
+    const [cameraOpen, setCameraOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
 
-    const [showCamera, setShowCamera] = useState(false);
-    const videoRef = useRef(null);
-    const canvasRef = useRef(null);
-    const streamRef = useRef(null);
+    useEffect(() => {
+        if (!file) {
+            setPreviewUrl('');
+            return;
+        }
+        const url = URL.createObjectURL(file);
+        setPreviewUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
 
-    const startCamera = async () => {
+    const currentCat = CATEGORIES.find((c) => c.key === category) || CATEGORIES[0];
+
+    const pickFile = (selected) => {
+        if (!selected) return;
+        setFile(selected);
+        if (selected.type.startsWith('video')) setCategory('video');
+        else if (selected.type.startsWith('audio')) setCategory('music');
+    };
+
+    const handleDrop = (e) => {
+        e.preventDefault();
+        setDragOver(false);
+        const dropped = e.dataTransfer.files?.[0];
+        if (dropped) pickFile(dropped);
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (category !== 'blog' && !file) {
+            toast.error(`Please attach a ${currentCat.label.toLowerCase()} file.`);
+            return;
+        }
+        if (category === 'blog' && !caption.trim() && !file) {
+            toast.error('Please write something for your blog post.');
+            return;
+        }
+
+        setSubmitting(true);
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-            streamRef.current = stream;
-            setShowCamera(true);
-        } catch (err) {
-            console.error("Error accessing camera:", err);
-            alert("Could not access camera. Please allow permissions.");
-        }
-    };
-
-    const stopCamera = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        setShowCamera(false);
-    };
-
-    const capturePhoto = () => {
-        if (videoRef.current && canvasRef.current) {
-            const video = videoRef.current;
-            const canvas = canvasRef.current;
-            const context = canvas.getContext('2d');
-
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            canvas.toBlob((blob) => {
-                const file = new File([blob], "camera_capture.png", { type: "image/png" });
-                setSelectedFile(file);
-                setPreviewUrl(URL.createObjectURL(file));
-                stopCamera();
-            }, 'image/png');
-        }
-    };
-
-    // Attach stream to video element when camera view is shown
-    useEffect(() => {
-        if (showCamera && streamRef.current && videoRef.current) {
-            videoRef.current.srcObject = streamRef.current;
-        }
-    }, [showCamera]);
-
-    // Cleanup on unmount or close
-    useEffect(() => {
-        return () => {
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
+            const fd = new FormData();
+            fd.append('category', category);
+            fd.append('caption', caption.trim());
+            if (category === 'music' && songTitle.trim()) {
+                fd.append('songTitle', songTitle.trim());
             }
-        };
-    }, []);
-
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
-
-    if (!isOpen) return null;
-
-    const handleCategorySelect = (cat) => {
-        setCategory(cat);
-        setStep(2);
-    };
-
-    const handleFileSelect = (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            setSelectedFile(file);
-            setPreviewUrl(URL.createObjectURL(file));
-        }
-    };
-
-    const handleBack = () => {
-        if (step === 2) {
-            setStep(1);
-            setCategory(null);
-            setSelectedFile(null);
-            setPreviewUrl(null);
+            if (file) {
+                fd.append('media', file);
+            }
+            const created = await apiFetch('/posts', { method: 'POST', body: fd });
+            toast.success('Your post is live!');
+            setFile(null);
             setCaption('');
-        }
-    };
-
-    const handleShare = async () => {
-        if (category !== 'blog' && !selectedFile) return;
-        if (category === 'blog' && !caption.trim()) return;
-
-        const formData = new FormData();
-        if (selectedFile) formData.append('file', selectedFile);
-        formData.append('caption', caption);
-        formData.append('category', category);
-
-        setIsLoading(true);
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_BASE_URL}/posts`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                },
-                body: formData,
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                console.log('Post created:', data);
-                alert('Uploaded successfully!');
-                onClose();
-                // Reset
-                setStep(1);
-                setCategory(null);
-                setSelectedFile(null);
-                setPreviewUrl(null);
-                setCaption('');
-                window.location.reload(); // Refresh to show new post
-            } else {
-                const errorData = await response.json();
-                alert(errorData.error || 'Failed to share post');
-            }
+            setSongTitle('');
+            onSuccess?.(created);
         } catch (err) {
-            console.error('Error sharing post:', err);
-            alert('An error occurred while sharing.');
+            toast.error(err.message || 'Could not publish post');
         } finally {
-            setIsLoading(false);
+            setSubmitting(false);
         }
     };
-
-    const renderCategorySelection = () => (
-        <div className="category-selection">
-            <h3 className="modal-subtitle">What do you want to share?</h3>
-            <div className="category-grid">
-                <button className="category-btn" onClick={() => handleCategorySelect('post')}>
-                    <div className="cat-icon-wrapper post-bg"><FiImage size={24} /></div>
-                    <span>Post</span>
-                </button>
-                <button className="category-btn" onClick={() => handleCategorySelect('video')}>
-                    <div className="cat-icon-wrapper video-bg"><FiVideo size={24} /></div>
-                    <span>Video</span>
-                </button>
-                <button className="category-btn" onClick={() => handleCategorySelect('music')}>
-                    <div className="cat-icon-wrapper music-bg"><FiMusic size={24} /></div>
-                    <span>Music</span>
-                </button>
-                <button className="category-btn" onClick={() => handleCategorySelect('blog')}>
-                    <div className="cat-icon-wrapper blog-bg"><FiFileText size={24} /></div>
-                    <span>Blog</span>
-                </button>
-            </div>
-        </div>
-    );
-
-
-
-    const renderContentCreation = () => (
-        <div className="content-creation">
-            {category === 'blog' ? (
-                <div className="blog-editor">
-                    <textarea
-                        className="blog-input"
-                        placeholder="Write your blog post here..."
-                        value={caption}
-                        onChange={(e) => setCaption(e.target.value)}
-                        autoFocus
-                    />
-                </div>
-            ) : (
-                <div className="media-upload-section">
-                    {showCamera ? (
-                        <div className="camera-view">
-                            <video ref={videoRef} autoPlay playsInline className="camera-video-preview" />
-                            <canvas ref={canvasRef} style={{ display: 'none' }} />
-                            <div className="camera-controls">
-                                <button className="camera-capture-btn" onClick={capturePhoto}>
-                                    <div className="camera-capture-inner"></div>
-                                </button>
-                                <button className="camera-cancel-btn" onClick={stopCamera}>Cancel</button>
-                            </div>
-                        </div>
-                    ) : !selectedFile ? (
-                        <div className="upload-placeholder">
-                            <div className="upload-options-row">
-                                <div className="upload-icon-circle" onClick={() => fileInputRef.current.click()}>
-                                    {category === 'video' ? <FiVideo size={32} /> : category === 'music' ? <FiMusic size={32} /> : <FiImage size={32} />}
-                                </div>
-                                {category === 'post' && (
-                                    <div className="upload-icon-circle camera-icon-btn" onClick={startCamera}>
-                                        <FiCamera size={32} />
-                                    </div>
-                                )}
-                            </div>
-                            <p>Select {category} to upload {category === 'post' && 'or take a photo'}</p>
-                            <button className="select-btn-primary" onClick={() => fileInputRef.current.click()}>
-                                Select from computer
-                            </button>
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                style={{ display: 'none' }}
-                                accept={category === 'video' ? "video/*" : category === 'music' ? "audio/*" : "image/*"}
-                                onChange={handleFileSelect}
-                            />
-                        </div>
-                    ) : (
-                        <div className="preview-layout">
-                            <div className="media-preview">
-                                {category === 'video' ? (
-                                    <video src={previewUrl} controls className="preview-content" />
-                                ) : category === 'music' ? (
-                                    <div className="audio-preview">
-                                        <FiMusic size={48} />
-                                        <audio src={previewUrl} controls />
-                                    </div>
-                                ) : (
-                                    <img src={previewUrl} alt="Preview" className="preview-content" />
-                                )}
-                                <button className="change-media-btn" onClick={() => setSelectedFile(null)}>Change</button>
-                            </div>
-                            <div className="caption-area">
-                                <div className="user-info-mini">
-                                    {user.profilePic ? (
-                                        <img src={user.profilePic} alt={user.username} className="user-avatar-mini" />
-                                    ) : (
-                                        <DefaultAvatar size="sm" />
-                                    )}
-                                    <span className="username-mini">{user.username || 'You'}</span>
-                                </div>
-                                <textarea
-                                    className="caption-input-mini"
-                                    placeholder="Write a caption..."
-                                    value={caption}
-                                    onChange={(e) => setCaption(e.target.value)}
-                                />
-                            </div>
-                        </div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
 
     return (
-        <div className="create-post-overlay">
-            <div className={`create-post-modal ${step === 2 && selectedFile ? 'expanded' : ''}`}>
-                <div className="modal-header">
-                    {step === 1 ? (
-                        <>
-                            <div style={{ width: '32px' }}></div>
-                            <span className="modal-title">Create new post</span>
-                            <button className="modal-btn cancel" onClick={onClose}>Cancel</button>
-                        </>
-                    ) : (
-                        <>
-                            <button className="modal-btn back" onClick={handleBack} disabled={isLoading}><FiArrowLeft size={24} /></button>
-                            <span className="modal-title">New {category}</span>
+        <>
+            <form onSubmit={handleSubmit} className="space-y-5">
+                {/* Category Tabs */}
+                <div className="grid grid-cols-4 gap-2 p-1 rounded-2xl bg-subtle">
+                    {CATEGORIES.map((cat) => {
+                        const Icon = cat.icon;
+                        return (
                             <button
-                                className="modal-btn share"
-                                onClick={handleShare}
-                                disabled={isLoading || (category !== 'blog' && !selectedFile) || (category === 'blog' && !caption.trim())}
+                                key={cat.key}
+                                type="button"
+                                onClick={() => {
+                                    setCategory(cat.key);
+                                    setFile(null);
+                                }}
+                                className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                                    category === cat.key
+                                        ? 'bg-surface text-accent shadow-sm'
+                                        : 'text-muted hover:text-ink'
+                                }`}
                             >
-                                {isLoading ? 'Sharing...' : 'Share'}
+                                <Icon className="w-4 h-4" />
+                                <span>{cat.label}</span>
                             </button>
-                        </>
-                    )}
+                        );
+                    })}
                 </div>
-                <div className="modal-body">
-                    {step === 1 ? renderCategorySelection() : renderContentCreation()}
-                </div>
-            </div>
-        </div>
-    );
-};
 
-export default CreatePostModal;
+                {/* Author Preview */}
+                <div className="flex items-center gap-3">
+                    <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="sm" />
+                    <div>
+                        <p className="text-sm font-bold text-ink">{user?.fullname || user?.username}</p>
+                        <p className="text-xs text-muted">Posting to {currentCat.label}</p>
+                    </div>
+                </div>
+
+                {/* File Dropzone */}
+                {category !== 'blog' && (
+                    <div
+                        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                        onDragLeave={() => setDragOver(false)}
+                        onDrop={handleDrop}
+                        className={`relative rounded-2xl border-2 border-dashed transition overflow-hidden ${
+                            dragOver ? 'border-accent bg-accent-soft/60' : 'border-line bg-subtle/50'
+                        }`}
+                    >
+                        {file && previewUrl ? (
+                            <div className="relative bg-black/90 flex items-center justify-center min-h-[200px] max-h-[340px]">
+                                {file.type.startsWith('video') ? (
+                                    <video src={previewUrl} controls className="w-full max-h-[340px] object-contain" />
+                                ) : file.type.startsWith('audio') ? (
+                                    <div className="w-full p-6 bg-subtle flex flex-col items-center gap-3">
+                                        <FiMusic className="w-10 h-10 text-accent" />
+                                        <p className="text-sm font-semibold text-ink truncate max-w-full">{file.name}</p>
+                                        <audio controls src={previewUrl} className="w-full" />
+                                    </div>
+                                ) : (
+                                    <img src={previewUrl} alt="Selected preview" className="w-full max-h-[340px] object-contain" />
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setFile(null)}
+                                    aria-label="Remove media"
+                                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-black"
+                                >
+                                    <FiX className="w-4 h-4" />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="py-10 px-6 text-center space-y-3">
+                                <div className="w-12 h-12 mx-auto rounded-2xl bg-accent-soft text-accent flex items-center justify-center">
+                                    <FiUploadCloud className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-semibold text-ink">
+                                        Drag & drop a {currentCat.label.toLowerCase()} file here
+                                    </p>
+                                    <p className="text-xs text-muted mt-0.5">or choose from your device</p>
+                                </div>
+                                <div className="flex items-center justify-center gap-2.5 pt-1">
+                                    <Button variant="primary" size="sm" onClick={() => inputRef.current?.click()}>
+                                        Browse files
+                                    </Button>
+                                    {category === 'post' && (
+                                        <Button variant="outline" size="sm" onClick={() => setCameraOpen(true)}>
+                                            <FiCamera className="w-4 h-4" /> Camera
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                        <input
+                            ref={inputRef}
+                            type="file"
+                            accept={currentCat.accept}
+                            onChange={(e) => pickFile(e.target.files?.[0])}
+                            className="hidden"
+                        />
+                    </div>
+                )}
+
+                {category === 'music' && (
+                    <div>
+                        <label htmlFor="song-title" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                            Track Title
+                        </label>
+                        <input
+                            id="song-title"
+                            type="text"
+                            value={songTitle}
+                            onChange={(e) => setSongTitle(e.target.value)}
+                            maxLength={120}
+                            placeholder="e.g. Late Night Acoustic Loop"
+                            className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm border border-transparent focus:border-accent focus:bg-surface outline-none transition"
+                        />
+                    </div>
+                )}
+
+                <div>
+                    <label htmlFor="post-caption" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                        {category === 'blog' ? 'Write your post' : 'Caption'}
+                    </label>
+                    <textarea
+                        id="post-caption"
+                        rows={category === 'blog' ? 6 : 3}
+                        value={caption}
+                        onChange={(e) => setCaption(e.target.value)}
+                        maxLength={2200}
+                        placeholder={
+                            category === 'blog'
+                                ? 'Share a thought, mini-essay, or story with the Samvaad community...'
+                                : 'Add a caption, context, or #hashtags...'
+                        }
+                        className="w-full px-4 py-3 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm border border-transparent focus:border-accent focus:bg-surface outline-none resize-none transition"
+                    />
+                    <p className="mt-1 text-right text-[11px] text-muted">{caption.length}/2200</p>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
+                    {onCancel && (
+                        <Button variant="ghost" onClick={onCancel}>
+                            Cancel
+                        </Button>
+                    )}
+                    <Button type="submit" loading={submitting} size="lg">
+                        Publish Post
+                    </Button>
+                </div>
+            </form>
+
+            {cameraOpen && (
+                <CameraModal
+                    onClose={() => setCameraOpen(false)}
+                    onCapture={(captured) => {
+                        setCategory('post');
+                        setFile(captured);
+                    }}
+                />
+            )}
+        </>
+    );
+}
+
+export default function CreatePostModal({ onClose, onCreated }) {
+    return (
+        <Modal
+            open
+            onClose={onClose}
+            title="Create new post"
+            subtitle="Share a photo, reel, audio track, or blog"
+            maxWidth="max-w-xl"
+        >
+            <CreatePostForm onSuccess={onCreated} onCancel={onClose} />
+        </Modal>
+    );
+}

@@ -10,10 +10,7 @@ const ChatbotConversation = sequelize.define('ChatbotConversation', {
     userId: {
         type: DataTypes.INTEGER,
         allowNull: false,
-        references: {
-            model: 'Users',
-            key: 'id'
-        }
+        references: { model: 'Users', key: 'id' }
     },
     message: {
         type: DataTypes.TEXT,
@@ -36,7 +33,10 @@ const ChatbotConversation = sequelize.define('ChatbotConversation', {
 }, {
     tableName: 'chatbot_conversations',
     timestamps: true,
-    updatedAt: false
+    updatedAt: false,
+    indexes: [
+        { fields: ['userId', 'createdAt'] }
+    ]
 });
 
 module.exports = ChatbotConversation;

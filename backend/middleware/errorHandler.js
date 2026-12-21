@@ -1,4 +1,5 @@
-// Custom error classes
+const logger = require('../utils/logger');
+
 class AppError extends Error {
     constructor(message, statusCode) {
         super(message);
@@ -32,85 +33,60 @@ class NotFoundError extends AppError {
     }
 }
 
-// Async error wrapper - catches async errors automatically
-const asyncHandler = (fn) => {
-    return (req, res, next) => {
-        Promise.resolve(fn(req, res, next)).catch(next);
-    };
+const asyncHandler = (fn) => (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
 };
 
-// Global error handler middleware
-const errorHandler = (err, req, res, next) => {
-    let error = { ...err };
-    error.message = err.message;
+const errorHandler = (err, req, res, _next) => {
+    let statusCode = err.statusCode || 500;
+    let message = err.message || 'Internal Server Error';
 
-    // Log error for debugging
-    console.error('[Error]:', {
-        message: err.message,
-        stack: err.stack,
-        url: req.originalUrl,
-        method: req.method,
-        ip: req.ip
-    });
-
-    // Mongoose bad ObjectId
-    if (err.name === 'CastError') {
-        const message = 'Resource not found';
-        error = new NotFoundError(message);
-    }
-
-    // Mongoose duplicate key
-    if (err.code === 11000) {
-        const field = Object.keys(err.keyValue)[0];
-        const message = `${field} already exists`;
-        error = new ValidationError(message);
-    }
-
-    // Mongoose validation error
-    if (err.name === 'ValidationError') {
-        const message = Object.values(err.errors).map(val => val.message).join(', ');
-        error = new ValidationError(message);
-    }
-
-    // Sequelize validation error
     if (err.name === 'SequelizeValidationError') {
-        const message = err.errors.map(e => e.message).join(', ');
-        error = new ValidationError(message);
+        statusCode = 400;
+        message = Array.isArray(err.errors) && err.errors.length > 0
+            ? err.errors.map(e => e.message).join(', ')
+            : 'Validation error';
+    } else if (err.name === 'SequelizeUniqueConstraintError') {
+        statusCode = 409;
+        const field = Array.isArray(err.errors) && err.errors[0]?.path ? err.errors[0].path : 'Value';
+        message = `${field} already exists`;
+    } else if (err.name === 'SequelizeDatabaseError') {
+        statusCode = 400;
+        message = 'Invalid database request';
+    } else if (err.name === 'MulterError') {
+        statusCode = 400;
+        message = err.code === 'LIMIT_FILE_SIZE'
+            ? 'Uploaded file exceeds the maximum allowed size'
+            : err.message;
+    } else if (err.name === 'JsonWebTokenError') {
+        statusCode = 401;
+        message = 'Invalid token';
+    } else if (err.name === 'TokenExpiredError') {
+        statusCode = 401;
+        message = 'Token expired';
     }
 
-    // Sequelize unique constraint error
-    if (err.name === 'SequelizeUniqueConstraintError') {
-        const field = err.errors[0].path;
-        const message = `${field} already exists`;
-        error = new ValidationError(message);
+    if (statusCode >= 500) {
+        logger.error({
+            message: err.message,
+            stack: err.stack,
+            url: req.originalUrl,
+            method: req.method
+        });
+        if (process.env.NODE_ENV === 'production') {
+            message = 'Internal Server Error';
+        }
     }
-
-    // JWT errors
-    if (err.name === 'JsonWebTokenError') {
-        const message = 'Invalid token';
-        error = new AuthenticationError(message);
-    }
-
-    if (err.name === 'TokenExpiredError') {
-        const message = 'Token expired';
-        error = new AuthenticationError(message);
-    }
-
-    // Default to 500 server error
-    const statusCode = error.statusCode || 500;
-    const message = error.message || 'Internal Server Error';
 
     res.status(statusCode).json({
         success: false,
         error: message,
-        ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+        message
     });
 };
 
-// 404 handler
-const notFound = (req, res, next) => {
-    const error = new NotFoundError(`Route ${req.originalUrl} not found`);
-    next(error);
+const notFound = (req, _res, next) => {
+    next(new NotFoundError(`Route ${req.originalUrl} not found`));
 };
 
 module.exports = {

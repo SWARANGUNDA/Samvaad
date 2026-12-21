@@ -5,10 +5,7 @@ const LoginActivity = sequelize.define('LoginActivity', {
     userId: {
         type: DataTypes.INTEGER,
         allowNull: false,
-        references: {
-            model: 'Users',
-            key: 'id'
-        }
+        references: { model: 'Users', key: 'id' }
     },
     loginTime: {
         type: DataTypes.DATE,
@@ -33,7 +30,10 @@ const LoginActivity = sequelize.define('LoginActivity', {
     }
 }, {
     timestamps: true,
-    updatedAt: false
+    updatedAt: false,
+    indexes: [
+        { fields: ['userId', 'loginTime'] }
+    ]
 });
 
 module.exports = LoginActivity;

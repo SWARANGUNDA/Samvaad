@@ -7,7 +7,7 @@ const Conversation = sequelize.define('Conversation', {
         defaultValue: 'direct'
     },
     groupName: {
-        type: DataTypes.STRING,
+        type: DataTypes.STRING(100),
         allowNull: true
     },
     groupIcon: {
@@ -21,10 +21,14 @@ const Conversation = sequelize.define('Conversation', {
     },
     lastMessageId: {
         type: DataTypes.INTEGER,
-        allowNull: true,
-        references: { model: 'Messages', key: 'id' }
+        allowNull: true
     },
     lastMessageAt: DataTypes.DATE
+}, {
+    indexes: [
+        { fields: ['type'] },
+        { fields: ['lastMessageAt'] }
+    ]
 });
 
 module.exports = Conversation;

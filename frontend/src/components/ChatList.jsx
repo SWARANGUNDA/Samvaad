@@ -1,209 +1,150 @@
-import React, { useState, useEffect } from 'react';
-import { FiEdit, FiSearch, FiX, FiUsers } from 'react-icons/fi';
-import { useSocket } from '../context/SocketContext';
-import { API_BASE_URL } from '../config/api';
-import CreateGroupModal from './CreateGroupModal';
+import { useState, useEffect, useCallback } from 'react';
+import { FiUsers, FiSearch } from 'react-icons/fi';
+import { apiFetch, formatRelativeTime } from '../config/api';
+import { useSocket, useSocketEvent } from '../context/SocketContext';
+import Avatar from './ui/Avatar';
+import { Spinner } from './ui/Feedback';
 
-const ChatList = ({ activeChatId, onSelectChat, onlineUsers, onInitialOnlineUsers }) => {
+export default function ChatList({ selectedChat, onSelectChat, onOpenNewGroup, initialConversationId }) {
+    const { onlineUsers } = useSocket() || {};
     const [chats, setChats] = useState([]);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [isFocused, setIsFocused] = useState(false);
-    const [showGroupModal, setShowGroupModal] = useState(false);
-    const socket = useSocket();
-    const user = JSON.parse(localStorage.getItem('user'));
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [filter, setFilter] = useState('');
+    const [autoSelected, setAutoSelected] = useState(false);
 
-    console.log('ChatList: Online users:', Array.from(onlineUsers));
-
-    useEffect(() => {
-        fetchConversations();
-    }, []);
-
-    useEffect(() => {
-        if (socket) {
-            socket.on('message:new', (message) => {
-                console.log('ChatList received message:', message);
-                fetchConversations();
-            });
-        }
-        return () => {
-            if (socket) {
-                socket.off('message:new');
-            }
-        };
-    }, [socket]);
-
-    const fetchConversations = async () => {
+    const fetchChats = useCallback(async (silent = false) => {
+        if (!silent) setLoading(true);
+        setError('');
         try {
-            const token = localStorage.getItem('token');
-
-            // Check if token exists
-            if (!token) {
-                console.error('No token found, redirecting to login');
-                window.location.href = '/login';
-                return;
-            }
-
-            const res = await fetch(`${API_BASE_URL}/chat/list`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-
-            // Handle authentication errors
-            if (res.status === 401 || res.status === 403) {
-                console.error('Authentication failed: Token expired or invalid');
-                // Clear localStorage
-                localStorage.removeItem('token');
-                localStorage.removeItem('user');
-                // Redirect to login
-                window.location.href = '/login';
-                return;
-            }
-
-            if (!res.ok) {
-                throw new Error(`Failed to fetch conversations: ${res.status} ${res.statusText}`);
-            }
-
-            const data = await res.json();
-            console.log('Fetched conversations:', data);
-            setChats(data);
-
-            // Extract initial online status from the response
-            const initialOnlineUsers = new Set();
-            data.forEach(chat => {
-                if (chat.user && chat.user.isOnline) {
-                    initialOnlineUsers.add(chat.user.id);
-                    console.log(`User ${chat.user.id} (${chat.user.username}) is online`);
+            const data = await apiFetch('/chat/list');
+            const list = Array.isArray(data) ? data : [];
+            setChats(list);
+            if (!autoSelected && initialConversationId) {
+                const match = list.find((c) => Number(c.conversationId) === Number(initialConversationId));
+                if (match) {
+                    setAutoSelected(true);
+                    onSelectChat?.(match);
                 }
-            });
-            if (onInitialOnlineUsers) {
-                onInitialOnlineUsers(initialOnlineUsers);
             }
-            console.log('Initial online users:', Array.from(initialOnlineUsers));
         } catch (err) {
-            console.error('Failed to fetch conversations:', err);
+            if (!silent) setError(err.message || 'Could not load conversations');
+        } finally {
+            if (!silent) setLoading(false);
         }
-    };
+    }, [autoSelected, initialConversationId, onSelectChat]);
 
-    const filteredChats = chats.filter(chat => {
-        if (chat.type === 'group') {
-            return chat.groupName?.toLowerCase().includes(searchQuery.toLowerCase());
-        }
-        return chat.user?.username?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (chat.user?.fullname && chat.user.fullname.toLowerCase().includes(searchQuery.toLowerCase()));
+    useEffect(() => {
+        fetchChats(false);
+    }, [fetchChats]);
+
+    useEffect(() => {
+        const handler = () => fetchChats(true);
+        window.addEventListener('samvaad:chat-refresh', handler);
+        return () => window.removeEventListener('samvaad:chat-refresh', handler);
+    }, [fetchChats]);
+
+    useSocketEvent('message:new', () => fetchChats(true));
+    useSocketEvent('group:updated', () => fetchChats(true));
+
+    const filtered = chats.filter((chat) => {
+        const name = chat.type === 'group'
+            ? chat.groupName
+            : `${chat.user?.username || ''} ${chat.user?.fullname || ''}`;
+        return (name || '').toLowerCase().includes(filter.trim().toLowerCase());
     });
 
     return (
-        <div className="chat-list-container">
-            <div className="chat-list-header">
-                <span className="chat-list-username">{user?.username}</span>
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                    <FiUsers size={24} className="new-message-icon" onClick={() => setShowGroupModal(true)} title="New Group" />
-                    <FiEdit size={24} className="new-message-icon" />
+        <div className="flex flex-col h-full bg-surface border-r border-line">
+            <div className="px-4 pt-4 pb-3 border-b border-line/70 space-y-3 shrink-0">
+                <div className="flex items-center justify-between">
+                    <h1 className="font-display text-xl font-bold tracking-tight">Messages</h1>
+                    <button
+                        type="button"
+                        onClick={onOpenNewGroup}
+                        aria-label="Create group chat"
+                        title="New group chat"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-accent-soft text-accent text-xs font-semibold hover:opacity-90 transition"
+                    >
+                        <FiUsers className="w-3.5 h-3.5" /> New group
+                    </button>
                 </div>
-            </div>
 
-            <div className="chat-search-container">
-                <div className={`chat-search-wrapper ${isFocused ? 'focused' : ''}`}>
-                    <FiSearch className="chat-search-icon" style={{ color: 'var(--secondary-text)' }} />
+                <div className="relative">
+                    <FiSearch className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
-                        placeholder="Search"
-                        className="chat-search-input"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        onFocus={() => setIsFocused(true)}
-                        onBlur={() => setIsFocused(false)}
+                        value={filter}
+                        onChange={(e) => setFilter(e.target.value)}
+                        placeholder="Search chats..."
+                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
                     />
-                    {searchQuery && (
-                        <FiX
-                            className="chat-search-clear"
-                            style={{ cursor: 'pointer', color: 'var(--secondary-text)' }}
-                            onClick={() => setSearchQuery('')}
-                        />
-                    )}
                 </div>
             </div>
 
-            <div className="chat-tabs">
-                <div className="chat-tab active">Messages</div>
-                <div className="chat-tab">Requests</div>
-            </div>
-
-            <div className="chat-list-scroll">
-                {filteredChats.length > 0 ? (
-                    filteredChats.map(chat => (
-                        <div
-                            key={chat.type === 'group' ? `group_${chat.conversationId}` : `direct_${chat.user.id}`}
-                            className={`chat-item ${activeChatId === (chat.type === 'group' ? chat.conversationId : chat.user.id) ? 'active' : ''}`}
-                            onClick={() => onSelectChat(chat)}
-                        >
-                            <div className="chat-avatar-container">
-                                <div className="chat-avatar">
-                                    {chat.type === 'group' ? (
-                                        chat.groupIcon ? (
-                                            <img src={chat.groupIcon} alt="group" />
-                                        ) : (
-                                            <div style={{ width: '100%', height: '100%', background: '#dbdbdb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                                <FiUsers size={24} />
-                                            </div>
-                                        )
-                                    ) : (
-                                        <>
-                                            {chat.user.profilePic ? (
-                                                <img src={chat.user.profilePic} alt="avatar" />
-                                            ) : (
-                                                <div style={{ width: '100%', height: '100%', background: '#dbdbdb' }}></div>
-                                            )}
-                                            {onlineUsers.has(chat.user.id) && (
-                                                <div style={{
-                                                    position: 'absolute',
-                                                    bottom: '0',
-                                                    right: '0',
-                                                    width: '14px',
-                                                    height: '14px',
-                                                    backgroundColor: '#44b700',
-                                                    border: '2px solid var(--bg-primary)',
-                                                    borderRadius: '50%'
-                                                }}></div>
-                                            )}
-                                        </>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="chat-info">
-                                <span className="chat-name">
-                                    {chat.type === 'group' ? chat.groupName : chat.user.username}
-                                </span>
-                                <span className={`chat-preview-text ${chat.unreadCount > 0 ? 'unread' : ''}`}>
-                                    {chat.lastMessage || 'Start a conversation'}
-                                </span>
-                                {chat.lastMessageAt && (
-                                    <span className="chat-time">
-                                        {' • ' + new Date(chat.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                    </span>
-                                )}
-                            </div>
-                            {chat.unreadCount > 0 && (
-                                <div className="unread-dot"></div>
-                            )}
-                        </div>
-                    ))
-                ) : (
-                    <div className="no-results">
-                        <p>No conversations found.</p>
+            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                {loading ? (
+                    <Spinner size="sm" label="Loading chats..." />
+                ) : error ? (
+                    <div className="p-4 text-center space-y-2">
+                        <p className="text-xs text-danger">{error}</p>
+                        <button type="button" onClick={() => fetchChats(false)} className="text-xs font-semibold text-accent hover:underline">
+                            Retry
+                        </button>
                     </div>
+                ) : filtered.length === 0 ? (
+                    <p className="text-sm text-muted text-center py-10 px-4">
+                        {filter ? 'No matching conversations.' : 'Follow people or start a group chat to begin messaging!'}
+                    </p>
+                ) : (
+                    filtered.map((chat) => {
+                        const isGroup = chat.type === 'group';
+                        const title = isGroup ? chat.groupName : (chat.user?.fullname || chat.user?.username);
+                        const pic = isGroup ? chat.groupIcon : chat.user?.profilePic;
+                        const isOnline = !isGroup && (chat.user?.isOnline || onlineUsers?.has(Number(chat.user?.id)));
+                        const isSelected = selectedChat && (
+                            (chat.conversationId && Number(chat.conversationId) === Number(selectedChat.conversationId)) ||
+                            (!isGroup && !selectedChat.conversationId && chat.user?.id === selectedChat.user?.id)
+                        );
+                        const key = isGroup ? `g-${chat.conversationId}` : `u-${chat.user?.id}`;
+
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => onSelectChat(chat)}
+                                className={`w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition ${
+                                    isSelected ? 'bg-accent-soft' : 'hover:bg-subtle'
+                                }`}
+                            >
+                                <Avatar src={pic} name={title} size="md" online={isOnline} />
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className={`text-sm truncate ${chat.unreadCount > 0 ? 'font-bold text-ink' : 'font-semibold text-ink'}`}>
+                                            {title}
+                                        </p>
+                                        {chat.lastMessageAt && (
+                                            <span className="text-[10px] text-muted shrink-0">
+                                                {formatRelativeTime(chat.lastMessageAt)}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                                        <p className={`text-xs truncate ${chat.unreadCount > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
+                                            {chat.lastMessage || (isGroup ? `${chat.memberCount || 0} members` : 'Start a conversation')}
+                                        </p>
+                                        {chat.unreadCount > 0 && (
+                                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-accent text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                                {chat.unreadCount > 9 ? '9+' : chat.unreadCount}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </button>
+                        );
+                    })
                 )}
             </div>
-
-            <CreateGroupModal
-                isOpen={showGroupModal}
-                onClose={() => setShowGroupModal(false)}
-                onGroupCreated={(group) => {
-                    setShowGroupModal(false);
-                    fetchConversations();
-                }}
-            />
         </div>
     );
-};
-
-export default ChatList;
+}

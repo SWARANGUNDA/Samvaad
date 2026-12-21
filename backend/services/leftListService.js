@@ -1,51 +1,68 @@
-const { User, Conversation, Message, ConversationAttempt, Follow, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { User, Conversation, Message, ConversationAttempt, Follow, GroupMember, sequelize } = require('../models');
 
 class LeftListService {
     async getLeftList(userId) {
-        // 1. Get Followed Users
-        const following = await Follow.findAll({
-            where: { followerId: userId },
-            attributes: ['followingId']
-        });
-        const followingIds = following.map(f => f.followingId);
+        const uid = Number(userId);
 
-        // 2. Get Attempted Chats (Initiated by me or Target is me)
-        const attempts = await ConversationAttempt.findAll({
-            where: {
-                [Op.or]: [
-                    { initiatorId: userId },
-                    { targetId: userId }
-                ]
-            }
-        });
-        const attemptUserIds = attempts.map(a => a.initiatorId === userId ? a.targetId : a.initiatorId);
+        // 1. Collect all peer user IDs from follows and attempted chats
+        const [following, attempts] = await Promise.all([
+            Follow.findAll({ where: { followerId: uid }, attributes: ['followingId'] }),
+            ConversationAttempt.findAll({
+                where: { [Op.or]: [{ initiatorId: uid }, { targetId: uid }] },
+                attributes: ['initiatorId', 'targetId']
+            })
+        ]);
 
-        // 3. Get all unique User IDs from (Following U Attempts)
-        const allUserIds = [...new Set([...followingIds, ...attemptUserIds])];
+        const peerIdSet = new Set([
+            ...following.map(f => f.followingId),
+            ...attempts.map(a => (a.initiatorId === uid ? a.targetId : a.initiatorId))
+        ]);
+        peerIdSet.delete(uid);
 
-        // 4. Fetch Direct Message Conversations
+        // 2. Single batched query for all existing direct conversations involving current user
+        const directRows = await sequelize.query(
+            `SELECT c.id AS "conversationId",
+                    uc_other."userId" AS "otherUserId",
+                    c."lastMessageAt",
+                    m.text AS "lastMessageText",
+                    m."mediaType" AS "lastMediaType",
+                    m."sharedPostId" AS "lastSharedPostId",
+                    m."createdAt" AS "messageTime",
+                    COALESCE(unread.cnt, 0)::int AS "unreadCount"
+             FROM "Conversations" c
+             JOIN "UserConversations" uc_me ON uc_me."conversationId" = c.id AND uc_me."userId" = :uid
+             JOIN "UserConversations" uc_other ON uc_other."conversationId" = c.id AND uc_other."userId" != :uid
+             LEFT JOIN "Messages" m ON c."lastMessageId" = m.id
+             LEFT JOIN (
+                 SELECT "conversationId", COUNT(*) AS cnt
+                 FROM "Messages"
+                 WHERE "senderId" != :uid AND status != 'read'
+                 GROUP BY "conversationId"
+             ) unread ON unread."conversationId" = c.id
+             WHERE c.type = 'direct'`,
+            { replacements: { uid }, type: sequelize.QueryTypes.SELECT }
+        );
+
+        const directByPeerId = new Map();
+        for (const row of directRows) {
+            directByPeerId.set(row.otherUserId, row);
+            peerIdSet.add(row.otherUserId);
+        }
+
+        const allPeerIds = [...peerIdSet];
         let directChats = [];
-        if (allUserIds.length > 0) {
+        if (allPeerIds.length > 0) {
             const users = await User.findAll({
-                where: { id: { [Op.in]: allUserIds } },
+                where: { id: { [Op.in]: allPeerIds } },
                 attributes: ['id', 'username', 'profilePic', 'fullname']
             });
 
-            directChats = await Promise.all(users.map(async (user) => {
-                const [results] = await sequelize.query(`
-                    SELECT c.id, c."lastMessageAt", m.text as "lastMessageText", m."createdAt" as "messageTime",
-                    (SELECT COUNT(*) FROM "Messages" WHERE "conversationId" = c.id AND "receiverId" = ${userId} AND "readAt" IS NULL) as "unreadCount"
-                    FROM "Conversations" c
-                    JOIN "UserConversations" uc1 ON uc1."conversationId" = c.id AND uc1."UserId" = ${userId}
-                    JOIN "UserConversations" uc2 ON uc2."conversationId" = c.id AND uc2."UserId" = ${user.id}
-                    LEFT JOIN "Messages" m ON c."lastMessageId" = m.id
-                    WHERE c.type = 'direct'
-                    LIMIT 1
-                `);
-
-                const convo = results[0];
-
+            directChats = users.map(user => {
+                const convo = directByPeerId.get(user.id);
+                const lastMessage = convo
+                    ? (convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (convo.lastMediaType ? 'Sent an attachment' : null)))
+                    : null;
                 return {
                     type: 'direct',
                     user: {
@@ -54,62 +71,57 @@ class LeftListService {
                         profilePic: user.profilePic,
                         fullname: user.fullname
                     },
-                    conversationId: convo ? convo.id : null,
-                    lastMessage: convo ? convo.lastMessageText : null,
-                    lastMessageAt: convo ? convo.messageTime : null,
-                    unreadCount: convo ? parseInt(convo.unreadCount) : 0
+                    conversationId: convo ? convo.conversationId : null,
+                    lastMessage,
+                    lastMessageAt: convo ? (convo.messageTime || convo.lastMessageAt) : null,
+                    unreadCount: convo ? convo.unreadCount : 0
                 };
-            }));
-        }
-
-        // 5. Fetch Group Conversations
-        const { GroupMember } = require('../models');
-        const groupMemberships = await GroupMember.findAll({
-            where: {
-                userId: userId,
-                leftAt: null  // Only active memberships
-            },
-            attributes: ['conversationId']
-        });
-
-        const groupConversationIds = groupMemberships.map(gm => gm.conversationId);
-
-        let groupChats = [];
-        if (groupConversationIds.length > 0) {
-            const groupConversations = await Conversation.findAll({
-                where: {
-                    id: { [Op.in]: groupConversationIds },
-                    type: 'group'
-                },
-                include: [
-                    {
-                        model: Message,
-                        as: 'LastMessage',
-                        required: false,
-                        attributes: ['text', 'createdAt']
-                    }
-                ],
-                attributes: ['id', 'groupName', 'groupIcon', 'lastMessageAt']
             });
-
-            groupChats = groupConversations.map(convo => ({
-                type: 'group',
-                conversationId: convo.id,
-                groupName: convo.groupName,
-                groupIcon: convo.groupIcon,
-                lastMessage: convo.LastMessage ? convo.LastMessage.text : null,
-                lastMessageAt: convo.LastMessage ? convo.LastMessage.createdAt : null,
-                unreadCount: 0  // TODO: Implement unread count for groups
-            }));
         }
 
-        // 6. Combine and Sort by Recency
+        // 3. Single batched query for active group chats + unread counts
+        const groupRows = await sequelize.query(
+            `SELECT c.id AS "conversationId",
+                    c."groupName",
+                    c."groupIcon",
+                    c."lastMessageAt",
+                    m.text AS "lastMessageText",
+                    m."mediaType" AS "lastMediaType",
+                    m."sharedPostId" AS "lastSharedPostId",
+                    m."createdAt" AS "messageTime",
+                    (
+                        SELECT COUNT(*)::int
+                        FROM "Messages" msg
+                        WHERE msg."conversationId" = c.id
+                          AND msg."senderId" != :uid
+                          AND (gm."lastReadAt" IS NULL OR msg."createdAt" > gm."lastReadAt")
+                    ) AS "unreadCount",
+                    (
+                        SELECT COUNT(*)::int
+                        FROM "GroupMembers" gm2
+                        WHERE gm2."conversationId" = c.id AND gm2."leftAt" IS NULL
+                    ) AS "memberCount"
+             FROM "GroupMembers" gm
+             JOIN "Conversations" c ON c.id = gm."conversationId" AND c.type = 'group'
+             LEFT JOIN "Messages" m ON c."lastMessageId" = m.id
+             WHERE gm."userId" = :uid AND gm."leftAt" IS NULL`,
+            { replacements: { uid }, type: sequelize.QueryTypes.SELECT }
+        );
+
+        const groupChats = groupRows.map(convo => ({
+            type: 'group',
+            conversationId: convo.conversationId,
+            groupName: convo.groupName,
+            groupIcon: convo.groupIcon,
+            memberCount: convo.memberCount || 0,
+            lastMessage: convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (convo.lastMediaType ? 'Sent an attachment' : null)),
+            lastMessageAt: convo.messageTime || convo.lastMessageAt,
+            unreadCount: convo.unreadCount || 0
+        }));
+
+        // 4. Combine and sort by recency
         const allChats = [...directChats, ...groupChats];
-        allChats.sort((a, b) => {
-            const timeA = new Date(a.lastMessageAt || 0).getTime();
-            const timeB = new Date(b.lastMessageAt || 0).getTime();
-            return timeB - timeA;
-        });
+        allChats.sort((a, b) => new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime());
 
         return allChats;
     }

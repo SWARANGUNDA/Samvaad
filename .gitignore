@@ -1,5 +1,8 @@
 node_modules
+node_modules.*/
 .env
+.env.*
+!.env.example
 dist
 build
 coverage
@@ -13,10 +16,16 @@ venv/
 .venv/
 *.so
 
-# Databases / uploads / generated
+# Databases / uploads / exports / generated
 *.sqlite
 backend/social_app.sqlite
 backend/database.sqlite
 backend/uploads/
 backend/uploads/profiles/
+backend/*_export.json
+backend/login.json
 frontend/.env
+frontend/eslint-*.txt
+*.bak
+*.backup
+*.corrupted

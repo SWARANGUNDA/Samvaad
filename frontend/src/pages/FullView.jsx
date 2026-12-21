@@ -1,195 +1,291 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { FiHeart, FiMessageCircle, FiShare2, FiArrowLeft, FiMusic, FiBookmark } from 'react-icons/fi';
-import { API_BASE_URL } from '../config/api';
-import DefaultAvatar from '../components/DefaultAvatar';
-import './FullView.css';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+    FiArrowLeft,
+    FiHeart,
+    FiMessageCircle,
+    FiSend,
+    FiBookmark,
+    FiVolume2,
+    FiVolumeX,
+    FiFilm,
+    FiPlay
+} from 'react-icons/fi';
+import { apiFetch, getMediaUrl, formatCount } from '../config/api';
+import { useToast } from '../context/ToastContext';
+import Avatar from '../components/ui/Avatar';
+import PostDetailModal from '../components/PostDetailModal';
+import ShareModal from '../components/ShareModal';
+import { Spinner, EmptyState } from '../components/ui/Feedback';
 
-const getMediaUrl = (url) => {
-    if (!url) return null;
-    if (url.startsWith('http')) return url;
-    return `${API_BASE_URL.replace('/api', '')}${url}`;
-};
-
-const FullViewItem = ({ item, isActive }) => {
+function ReelSlide({ post, muted, onToggleMute, onLike, onSave, onComment, onShare }) {
     const videoRef = useRef(null);
-    const [isLiked, setIsLiked] = useState(item.isLiked);
-    const [likesCount, setLikesCount] = useState(item.likesCount || 0);
-    const [isSaved, setIsSaved] = useState(item.isSaved);
+    const [paused, setPaused] = useState(false);
+    const url = getMediaUrl(post.mediaUrl);
+    const isVideo = post.mediaType === 'video' || post.category === 'video';
 
     useEffect(() => {
-        if ((item.mediaType === 'video' || item.type === 'video') && videoRef.current) {
-            if (isActive) {
-                videoRef.current.currentTime = 0;
-                videoRef.current.play().catch(e => console.log('Autoplay error:', e));
-            } else {
-                videoRef.current.pause();
-            }
-        }
-    }, [isActive, item.mediaType, item.type]);
+        if (!videoRef.current) return;
+        const obs = new IntersectionObserver(
+            (entries) => {
+                const visible = entries[0]?.isIntersecting;
+                if (visible) {
+                    videoRef.current?.play().catch(() => {});
+                    setPaused(false);
+                    apiFetch(`/posts/${post.id}/view`, { method: 'POST', skipAuthRedirect: true }).catch(() => {});
+                } else {
+                    videoRef.current?.pause();
+                }
+            },
+            { threshold: 0.7 }
+        );
+        obs.observe(videoRef.current);
+        return () => obs.disconnect();
+    }, [post.id]);
 
-    const handleLike = async () => {
-        const newLiked = !isLiked;
-        setIsLiked(newLiked);
-        setLikesCount(prev => newLiked ? prev + 1 : prev - 1);
-
-        try {
-            const token = localStorage.getItem('token');
-            await fetch(`${API_BASE_URL}/posts/${item.id}/like`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-        } catch (err) {
-            setIsLiked(!newLiked);
-            setLikesCount(prev => !newLiked ? prev + 1 : prev - 1);
-        }
-    };
-
-    const handleSave = async () => {
-        const newSaved = !isSaved;
-        setIsSaved(newSaved);
-
-        try {
-            const token = localStorage.getItem('token');
-            await fetch(`${API_BASE_URL}/posts/${item.id}/save`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-        } catch (err) {
-            setIsSaved(!newSaved);
+    const togglePlay = () => {
+        const v = videoRef.current;
+        if (!v) return;
+        if (v.paused) {
+            v.play().catch(() => {});
+            setPaused(false);
+        } else {
+            v.pause();
+            setPaused(true);
         }
     };
 
     return (
-        <div className="full-view-item">
-            {item.category === 'blog' ? (
-                <div className="full-view-media blog-container">
-                    <div className="blog-content">
-                        <h2>{item.caption}</h2>
-                    </div>
-                </div>
-            ) : (item.mediaType === 'video' || item.type === 'video') ? (
-                <video
-                    ref={videoRef}
-                    src={getMediaUrl(item.mediaUrl)}
-                    className="full-view-media video"
-                    loop
-                    muted={false}
-                    playsInline
-                    controls={false}
-                    onClick={(e) => e.target.paused ? e.target.play() : e.target.pause()}
-                />
+        <section className="relative h-screen w-full snap-start flex items-center justify-center bg-black overflow-hidden">
+            {isVideo && url ? (
+                <>
+                    <video
+                        ref={videoRef}
+                        src={url}
+                        loop
+                        muted={muted}
+                        playsInline
+                        onClick={togglePlay}
+                        className="h-full w-full max-w-[460px] object-contain cursor-pointer"
+                    />
+                    {paused && (
+                        <button
+                            type="button"
+                            onClick={togglePlay}
+                            aria-label="Resume video"
+                            className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm"
+                        >
+                            <FiPlay className="w-7 h-7 fill-white ml-1" />
+                        </button>
+                    )}
+                </>
+            ) : url ? (
+                <img src={url} alt={post.caption || 'Post'} className="h-full w-full max-w-[520px] object-contain" />
             ) : (
-                <img src={getMediaUrl(item.mediaUrl)} alt="Post" className="full-view-media" />
+                <div className="max-w-md mx-6 rounded-3xl bg-white/10 backdrop-blur-md p-8 text-white">
+                    <p className="text-lg leading-relaxed whitespace-pre-wrap">{post.caption}</p>
+                </div>
             )}
 
-            {/* Info Overlay */}
-            <div className="full-view-info">
-                <div className="info-user-row">
-                    {item.User && item.User.profilePic ? (
-                        <img src={item.User.profilePic} alt={item.User.username} className="info-avatar" />
-                    ) : (
-                        <DefaultAvatar size="sm" />
+            {/* Bottom Caption Overlay */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center">
+                <div className="w-full max-w-[460px] px-5 pt-20 pb-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent text-white space-y-2">
+                    <Link
+                        to={`/profile/${post.User?.id || post.userId}`}
+                        className="pointer-events-auto inline-flex items-center gap-2.5 group"
+                    >
+                        <Avatar src={post.User?.profilePic} name={post.User?.username} size="sm" />
+                        <span className="text-sm font-bold group-hover:underline">@{post.User?.username}</span>
+                    </Link>
+                    {post.caption && (
+                        <p className="text-sm text-white/90 line-clamp-3 leading-snug">{post.caption}</p>
                     )}
-                    <span className="info-username">@{item.User ? item.User.username : 'unknown'}</span>
                 </div>
-                {item.category !== 'blog' && <p className="info-caption">{item.caption}</p>}
-                {(item.mediaType === 'video' || item.type === 'video') && (
-                    <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.8rem' }}>
-                        <FiMusic /> Original Audio
-                    </div>
+            </div>
+
+            {/* Right Action Rail */}
+            <div className="absolute right-4 sm:right-[max(1.5rem,calc(50%-290px))] bottom-24 flex flex-col items-center gap-5 text-white z-10">
+                <button
+                    type="button"
+                    onClick={() => onLike(post)}
+                    aria-label="Like"
+                    className="flex flex-col items-center gap-1"
+                >
+                    <span className={`w-12 h-12 rounded-full flex items-center justify-center backdrop-blur-md transition ${post.isLiked ? 'bg-rose text-white' : 'bg-white/15 hover:bg-white/25'}`}>
+                        <FiHeart className={`w-6 h-6 ${post.isLiked ? 'fill-white' : ''}`} />
+                    </span>
+                    <span className="text-xs font-semibold">{formatCount(post.likesCount)}</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => onComment(post)}
+                    aria-label="Comments"
+                    className="flex flex-col items-center gap-1"
+                >
+                    <span className="w-12 h-12 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center backdrop-blur-md transition">
+                        <FiMessageCircle className="w-6 h-6" />
+                    </span>
+                    <span className="text-xs font-semibold">{formatCount(post.commentsCount)}</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => onShare(post)}
+                    aria-label="Share"
+                    className="flex flex-col items-center gap-1"
+                >
+                    <span className="w-12 h-12 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center backdrop-blur-md transition">
+                        <FiSend className="w-5 h-5" />
+                    </span>
+                    <span className="text-xs font-semibold">{formatCount(post.sharesCount)}</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => onSave(post)}
+                    aria-label="Save"
+                    className="w-12 h-12 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center backdrop-blur-md transition"
+                >
+                    <FiBookmark className={`w-5 h-5 ${post.isSaved ? 'fill-white' : ''}`} />
+                </button>
+
+                {isVideo && (
+                    <button
+                        type="button"
+                        onClick={onToggleMute}
+                        aria-label={muted ? 'Unmute video' : 'Mute video'}
+                        className="w-12 h-12 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center backdrop-blur-md transition"
+                    >
+                        {muted ? <FiVolumeX className="w-5 h-5" /> : <FiVolume2 className="w-5 h-5" />}
+                    </button>
                 )}
             </div>
-
-            {/* Action Buttons */}
-            <div className="full-view-overlay">
-                <button className="action-button" onClick={handleLike}>
-                    <FiHeart className="action-icon" fill={isLiked ? "red" : "none"} color={isLiked ? "red" : "white"} />
-                    <span className="action-count">{likesCount}</span>
-                </button>
-                <button className="action-button">
-                    <FiMessageCircle className="action-icon" />
-                    <span className="action-count">{item.commentsCount || 0}</span>
-                </button>
-                <button className="action-button" onClick={handleSave}>
-                    <FiBookmark className="action-icon" fill={isSaved ? "white" : "none"} />
-                </button>
-                <button className="action-button">
-                    <FiShare2 className="action-icon" />
-                    <span className="action-count">Share</span>
-                </button>
-            </div>
-        </div>
+        </section>
     );
-};
+}
 
-const FullView = () => {
-    const navigate = useNavigate();
+export default function FullView({ mode = 'single' }) {
     const { postId } = useParams();
-    const [posts, setPosts] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [activeIndex, setActiveIndex] = useState(0);
-    const containerRef = useRef(null);
+    const navigate = useNavigate();
+    const toast = useToast();
+
+    const [items, setItems] = useState([]);
+    const [fetchState, setFetchState] = useState({ key: '', error: '' });
+    const [muted, setMuted] = useState(true);
+    const [commentPost, setCommentPost] = useState(null);
+    const [sharePost, setSharePost] = useState(null);
+
+    const isReelsMode = mode === 'reels' || !postId;
+    const requestKey = isReelsMode ? 'reels' : `post:${postId}`;
+    const loading = fetchState.key !== requestKey;
+    const error = fetchState.key === requestKey ? fetchState.error : '';
 
     useEffect(() => {
-        const fetchPost = async () => {
-            if (!postId) return;
-            try {
-                const token = localStorage.getItem('token');
-                const response = await fetch(`${API_BASE_URL}/posts/${postId}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (response.ok) {
-                    const data = await response.json();
-                    setPosts([data]); // For now, just show the single post
-                }
-            } catch (err) {
-                console.error('Error fetching post:', err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchPost();
-    }, [postId]);
-
-    useEffect(() => {
-        const options = {
-            root: containerRef.current,
-            threshold: 0.6,
-        };
-
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach((entry) => {
-                if (entry.isIntersecting) {
-                    const index = Number(entry.target.dataset.index);
-                    setActiveIndex(index);
-                }
+        let active = true;
+        const endpoint = isReelsMode ? '/posts/reels?limit=20' : `/posts/${postId}`;
+        apiFetch(endpoint)
+            .then((data) => {
+                if (!active) return;
+                setItems(isReelsMode ? (Array.isArray(data) ? data : []) : (data ? [data] : []));
+                setFetchState({ key: requestKey, error: '' });
+            })
+            .catch((err) => {
+                if (active) setFetchState({ key: requestKey, error: err.message || 'Could not load content' });
             });
-        }, options);
+        return () => { active = false; };
+    }, [isReelsMode, postId, requestKey]);
 
-        const elements = document.querySelectorAll('.full-view-item-wrapper');
-        elements.forEach(el => observer.observe(el));
+    const handleLike = async (post) => {
+        try {
+            const res = await apiFetch(`/posts/${post.id}/like`, { method: 'POST' });
+            setItems((prev) => prev.map((p) => (p.id === post.id ? { ...p, isLiked: res.liked, likesCount: res.likesCount } : p)));
+        } catch (err) {
+            toast.error(err.message);
+        }
+    };
 
-        return () => observer.disconnect();
-    }, [posts]);
-
-    if (loading) return <div className="full-view-loading">Loading...</div>;
-    if (posts.length === 0) return <div className="full-view-error">Post not found</div>;
+    const handleSave = async (post) => {
+        try {
+            const res = await apiFetch(`/posts/${post.id}/save`, { method: 'POST' });
+            setItems((prev) => prev.map((p) => (p.id === post.id ? { ...p, isSaved: res.saved } : p)));
+            toast.success(res.saved ? 'Saved!' : 'Removed from saved');
+        } catch (err) {
+            toast.error(err.message);
+        }
+    };
 
     return (
-        <div className="full-view-container" ref={containerRef}>
-            <button className="back-button" onClick={() => navigate(-1)}>
-                <FiArrowLeft size={24} />
-            </button>
+        <div className="relative min-h-screen bg-black text-white">
+            {/* Floating Back Header */}
+            <div className="fixed top-4 left-4 z-30 flex items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => navigate(-1)}
+                    aria-label="Go back"
+                    className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md flex items-center justify-center transition"
+                >
+                    <FiArrowLeft className="w-5 h-5" />
+                </button>
+                <span className="font-display font-bold text-base tracking-tight drop-shadow">
+                    {isReelsMode ? 'Reels' : 'Post'}
+                </span>
+            </div>
 
-            {posts.map((item, index) => (
-                <div key={item.id} className="full-view-item-wrapper" data-index={index}>
-                    <FullViewItem item={item} isActive={index === activeIndex} />
+            {loading ? (
+                <div className="min-h-screen flex items-center justify-center">
+                    <Spinner size="lg" label={isReelsMode ? 'Loading Reels...' : 'Loading post...'} />
                 </div>
-            ))}
+            ) : error || items.length === 0 ? (
+                <div className="min-h-screen flex items-center justify-center p-6 bg-canvas text-ink">
+                    <div className="max-w-md w-full">
+                        <EmptyState
+                            icon={<FiFilm />}
+                            title={error ? 'Unable to load' : 'No reels uploaded yet'}
+                            description={error || 'Upload a short video post to watch it in the vertical Reels player.'}
+                            actionLabel={error ? 'Back to Feed' : 'Upload a Reel'}
+                            onAction={() => navigate(error ? '/' : '/create')}
+                        />
+                    </div>
+                </div>
+            ) : (
+                <div className="h-screen overflow-y-scroll snap-y snap-mandatory no-scrollbar">
+                    {items.map((post) => (
+                        <ReelSlide
+                            key={post.id}
+                            post={post}
+                            muted={muted}
+                            onToggleMute={() => setMuted((m) => !m)}
+                            onLike={handleLike}
+                            onSave={handleSave}
+                            onComment={(p) => setCommentPost(p)}
+                            onShare={(p) => setSharePost(p)}
+                        />
+                    ))}
+                </div>
+            )}
+
+            {commentPost && (
+                <PostDetailModal
+                    post={commentPost}
+                    onClose={() => setCommentPost(null)}
+                    onUpdated={(updated) => setItems((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)))}
+                    onDeleted={(id) => {
+                        setItems((prev) => prev.filter((p) => p.id !== id));
+                        setCommentPost(null);
+                    }}
+                />
+            )}
+
+            {sharePost && (
+                <ShareModal
+                    post={sharePost}
+                    onClose={() => setSharePost(null)}
+                    onShared={(sharesCount) => {
+                        setItems((prev) => prev.map((p) => (p.id === sharePost.id ? { ...p, sharesCount: sharesCount ?? (p.sharesCount || 0) + 1 } : p)));
+                    }}
+                />
+            )}
         </div>
     );
-};
-
-export default FullView;
+}

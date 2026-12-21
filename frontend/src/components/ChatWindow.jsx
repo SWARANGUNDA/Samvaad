@@ -1,505 +1,445 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { FiInfo, FiSmile, FiImage, FiHeart, FiArrowLeft, FiSend, FiPhone, FiVideo, FiMic, FiX, FiUsers } from 'react-icons/fi';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
-import { useSocket } from '../context/SocketContext';
-import { API_BASE_URL } from '../config/api';
+import {
+    FiArrowLeft,
+    FiSend,
+    FiSmile,
+    FiPaperclip,
+    FiInfo,
+    FiCheck,
+    FiCheckCircle,
+    FiUsers
+} from 'react-icons/fi';
+import { apiFetch, getMediaUrl } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
+import { useSocket, useSocketEvent } from '../context/SocketContext';
+import Avatar from './ui/Avatar';
+import SharedPostPreview from './SharedPostPreview';
 import GroupInfoDrawer from './GroupInfoDrawer';
+import { Spinner } from './ui/Feedback';
 
-const ChatWindow = ({ chat, onBack, onChatUpdated, onlineUsers }) => {
+export default function ChatWindow({ chat, onBack, onConversationCreated, onLeftGroup }) {
+    const { user } = useAuth();
+    const { isDark } = useTheme();
+    const toast = useToast();
+    const { socket, onlineUsers, refreshCounts } = useSocket() || {};
+
     const [messages, setMessages] = useState([]);
-    const [newMessage, setNewMessage] = useState('');
-    const [isTyping, setIsTyping] = useState(false);
-    const [isOnline, setIsOnline] = useState(false);
-    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [text, setText] = useState('');
+    const [sending, setSending] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [showEmoji, setShowEmoji] = useState(false);
     const [showGroupInfo, setShowGroupInfo] = useState(false);
-    const [isRecording, setIsRecording] = useState(false);
-    const messagesEndRef = useRef(null);
-    const typingTimeoutRef = useRef(null);
-    const fileInputRef = useRef(null);
-    const socket = useSocket();
-    const user = JSON.parse(localStorage.getItem('user'));
+    const [typingUsers, setTypingUsers] = useState([]);
 
-    const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    };
+    const endRef = useRef(null);
+    const fileRef = useRef(null);
+    const typingStopRef = useRef(null);
+    const lastTypingEmitRef = useRef(0);
 
+    const isGroup = chat?.type === 'group';
+    const convId = chat?.conversationId;
+    const peer = !isGroup ? chat?.user : null;
+    const title = isGroup ? chat?.groupName : (peer?.fullname || peer?.username);
+    const pic = isGroup ? chat?.groupIcon : peer?.profilePic;
+    const isOnline = !isGroup && (peer?.isOnline || onlineUsers?.has(Number(peer?.id)));
+
+    const scrollToBottom = useCallback(() => {
+        endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, []);
+
+    // Reset drawer & typing state when switching chats
     useEffect(() => {
-        if (chat && chat.conversationId) {
-            fetchMessages();
-            markMessagesAsRead();
-        } else {
+        setShowGroupInfo(false);
+        setShowEmoji(false);
+        setTypingUsers([]);
+    }, [convId, peer?.id]);
+
+    // Fetch messages and mark read
+    useEffect(() => {
+        if (!convId) {
             setMessages([]);
+            setLoading(false);
+            return;
         }
-        setShowEmojiPicker(false);
-    }, [chat]);
+        let active = true;
+        setLoading(true);
+        apiFetch(`/messages/conversations/${convId}/messages?limit=80`)
+            .then((data) => {
+                if (active) setMessages(Array.isArray(data) ? data : []);
+            })
+            .catch((err) => {
+                if (active) toast.error(err.message || 'Could not load messages');
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
 
+        apiFetch(`/messages/conversations/${convId}/mark-read`, { method: 'PUT' })
+            .then(() => {
+                refreshCounts?.();
+                window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'));
+            })
+            .catch(() => {});
+
+        return () => { active = false; };
+    }, [convId, refreshCounts, toast]);
+
+    // Join conversation room
     useEffect(() => {
-        if (chat && onlineUsers && chat.type !== 'group') {
-            setIsOnline(onlineUsers.has(chat.user?.id));
-        }
-    }, [chat, onlineUsers]);
+        if (!socket || !convId) return;
+        socket.emit('conversation:join', convId);
+        return () => socket.emit('conversation:leave', convId);
+    }, [socket, convId]);
 
+    // Scroll down on new messages
     useEffect(() => {
         scrollToBottom();
-    }, [messages, isTyping]);
+    }, [messages.length, scrollToBottom]);
 
+    // Cleanup typing timer on unmount
     useEffect(() => {
-        if (socket && chat) {
-            if (chat.conversationId) {
-                socket.emit('conversation:join', chat.conversationId);
-            }
-
-            const handleNewMessage = (message) => {
-                const isRelevant = (
-                    message.conversationId === chat.conversationId ||
-                    (message.senderId === chat.user?.id && message.receiverId === user.id) ||
-                    (message.senderId === user.id && message.receiverId === chat.user?.id)
-                );
-
-                if (isRelevant) {
-                    setMessages(prev => {
-                        const exists = prev.some(m => m.id === message.id);
-                        if (exists) return prev;
-                        return [...prev, message];
-                    });
-
-                    // Mark messages as read if this is the active conversation
-                    if (message.senderId !== user.id && chat.conversationId) {
-                        markMessagesAsRead();
-                    }
-                }
-
-                setIsTyping(false);
-
-                if (message.senderId !== user.id) {
-                    socket.emit('message:read', {
-                        messageId: message.id,
-                        conversationId: message.conversationId,
-                        senderId: message.senderId
-                    });
-                }
-
-                if (!chat.conversationId && message.conversationId && onChatUpdated) {
-                    onChatUpdated({ ...chat, conversationId: message.conversationId });
-                    socket.emit('conversation:join', message.conversationId);
-                }
-            };
-
-            socket.on('message:new', handleNewMessage);
-            socket.on('message:read', (receipt) => {
-                setMessages(prev => prev.map(msg =>
-                    msg.id === receipt.messageId ? { ...msg, status: 'read', readAt: receipt.readAt } : msg
-                ));
-            });
-
-            socket.on('typing:start', (data) => {
-                if (data.conversationId === chat.conversationId && data.userId !== user.id) {
-                    setIsTyping(true);
-                }
-            });
-
-            socket.on('typing:stop', (data) => {
-                if (data.conversationId === chat.conversationId && data.userId !== user.id) {
-                    setIsTyping(false);
-                }
-            });
-        }
-
         return () => {
-            if (socket && chat) {
-                if (chat.conversationId) {
-                    socket.emit('conversation:leave', chat.conversationId);
-                }
-                socket.off('message:new');
-                socket.off('message:read');
-                socket.off('typing:start');
-                socket.off('typing:stop');
-            }
+            if (typingStopRef.current) clearTimeout(typingStopRef.current);
         };
-    }, [socket, chat]);
+    }, []);
 
-    const fetchMessages = async () => {
-        if (!chat.conversationId) return;
+    // Live events (safe listener wrapper — never clobbers ChatList!)
+    useSocketEvent('message:new', (incoming) => {
+        if (!incoming) return;
+        const matchesActive = convId && Number(incoming.conversationId) === Number(convId);
+        if (!matchesActive) return;
 
-        try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/chat/${chat.conversationId}/messages`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+        setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
 
-            if (!res.ok) throw new Error('Failed to fetch messages');
-
-            const data = await res.json();
-            setMessages(data.reverse());
-        } catch (err) {
-            console.error('Failed to fetch messages:', err);
-        }
-    };
-
-    const markMessagesAsRead = async () => {
-        if (!chat.conversationId) return;
-
-        try {
-            const token = localStorage.getItem('token');
-            await fetch(`${API_BASE_URL}/messages/conversations/${chat.conversationId}/mark-read`, {
-                method: 'PUT',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-        } catch (err) {
-            console.error('Failed to mark messages as read:', err);
-        }
-    };
-
-    const handleTyping = (e) => {
-        setNewMessage(e.target.value);
-        e.target.style.height = 'auto';
-        e.target.style.height = Math.min(e.target.scrollHeight, 100) + 'px';
-
-        if (socket && chat.conversationId && chat.type !== 'group') {
-            socket.emit('typing:start', {
-                conversationId: chat.conversationId,
-                receiverId: chat.user?.id
-            });
-
-            if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-
-            typingTimeoutRef.current = setTimeout(() => {
-                socket.emit('typing:stop', {
-                    conversationId: chat.conversationId,
-                    receiverId: chat.user?.id
+        if (incoming.senderId !== user?.id) {
+            if (!isGroup && socket) {
+                socket.emit('message:read', {
+                    messageId: incoming.id,
+                    conversationId: incoming.conversationId,
+                    senderId: incoming.senderId
                 });
-            }, 2000);
-        }
-    };
-
-    const sendMessage = (text, mediaUrl = null, mediaType = null) => {
-        if (!text && !mediaUrl) return;
-
-        const tempId = 'temp-' + Date.now();
-
-        if (socket) {
-            if (chat.type !== 'group') {
-                socket.emit('typing:stop', {
-                    conversationId: chat.conversationId,
-                    receiverId: chat.user?.id
-                });
+            } else {
+                apiFetch(`/messages/conversations/${convId}/mark-read`, { method: 'PUT' }).catch(() => {});
             }
+            window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'));
+        }
+    });
 
-            const payload = {
-                tempId,
-                conversationId: chat.conversationId,
-                receiverId: chat.user?.id,
-                text,
-                mediaUrl,
-                mediaType
-            };
+    useSocketEvent('message:read', (data) => {
+        if (Number(data.conversationId) !== Number(convId)) return;
+        setMessages((prev) =>
+            prev.map((m) => (m.id === data.messageId ? { ...m, status: 'read', readAt: data.readAt } : m))
+        );
+    });
 
-            socket.emit('message:new', payload, (ack) => {
-                if (ack && ack.data) {
-                    // Don't add message here - it will be added via message:new socket event
-                    // This prevents duplicate messages
+    useSocketEvent('typing:start', (data) => {
+        if (Number(data.conversationId) !== Number(convId) || data.userId === user?.id) return;
+        setTypingUsers((prev) => (prev.includes(data.username || 'Someone') ? prev : [...prev, data.username || 'Someone']));
+    });
 
-                    // Only update conversation ID if it's a new conversation
-                    if (!chat.conversationId && ack.data.conversationId && onChatUpdated) {
-                        onChatUpdated({ ...chat, conversationId: ack.data.conversationId });
-                    }
+    useSocketEvent('typing:stop', (data) => {
+        if (Number(data.conversationId) !== Number(convId)) return;
+        setTypingUsers((prev) => prev.filter((name) => name !== (data.username || 'Someone') && prev.length > 1));
+    });
+
+    const emitTyping = () => {
+        if (!socket || !convId) return;
+        const now = Date.now();
+        if (now - lastTypingEmitRef.current > 1500) {
+            socket.emit('typing:start', { conversationId: convId });
+            lastTypingEmitRef.current = now;
+        }
+        if (typingStopRef.current) clearTimeout(typingStopRef.current);
+        typingStopRef.current = setTimeout(() => {
+            socket.emit('typing:stop', { conversationId: convId });
+        }, 2000);
+    };
+
+    const sendPayload = async (payload) => {
+        setSending(true);
+        try {
+            // Use REST when creating a brand-new conversation or when socket isn't connected
+            if (socket?.connected && convId) {
+                await new Promise((resolve, reject) => {
+                    socket.emit('message:new', {
+                        conversationId: convId,
+                        receiverId: peer?.id,
+                        ...payload
+                    }, (ack) => {
+                        if (ack?.error) reject(new Error(ack.error));
+                        else resolve(ack?.data);
+                    });
+                });
+            } else {
+                let targetConvId = convId;
+                if (!targetConvId && peer?.id) {
+                    const created = await apiFetch('/messages/conversations', {
+                        method: 'POST',
+                        body: { targetUserId: peer.id }
+                    });
+                    targetConvId = created.conversationId;
+                    onConversationCreated?.(targetConvId);
                 }
-            });
+                const saved = await apiFetch(`/messages/conversations/${targetConvId}/messages`, {
+                    method: 'POST',
+                    body: payload
+                });
+                setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
+            }
+            window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'));
+        } catch (err) {
+            toast.error(err.message || 'Message failed to send');
+        } finally {
+            setSending(false);
         }
     };
 
     const handleSend = async (e) => {
         e.preventDefault();
-        if (!newMessage.trim()) return;
-        sendMessage(newMessage);
-        setNewMessage('');
-        setIsTyping(false);
-        setShowEmojiPicker(false);
+        const trimmed = text.trim();
+        if (!trimmed || sending) return;
+        setText('');
+        setShowEmoji(false);
+        if (socket && convId) socket.emit('typing:stop', { conversationId: convId });
+        await sendPayload({ text: trimmed });
     };
 
-    const onEmojiClick = (emojiObject) => {
-        setNewMessage(prev => prev + emojiObject.emoji);
-    };
-
-    const handleImageUpload = async (e) => {
-        const file = e.target.files[0];
+    const handleFileUpload = async (file) => {
         if (!file) return;
-
-        const formData = new FormData();
-        formData.append('file', file);
-
+        setUploading(true);
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/chat/upload`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` },
-                body: formData
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                sendMessage(null, data.url, data.type.startsWith('video') ? 'video' : 'image');
-            }
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await apiFetch('/chat/upload', { method: 'POST', body: fd });
+            const mediaType = res.type?.startsWith('video') ? 'video' : res.type?.startsWith('image') ? 'image' : 'file';
+            await sendPayload({ mediaUrl: res.url, mediaType });
         } catch (err) {
-            console.error('Upload failed:', err);
-        }
-    };
-
-    const handleLike = () => {
-        sendMessage('❤️');
-    };
-
-    const handleMic = () => {
-        setIsRecording(!isRecording);
-        if (!isRecording) {
-            setTimeout(() => {
-                setIsRecording(false);
-            }, 2000);
-        }
-    };
-
-    const handleGroupUpdated = (updatedGroupInfo) => {
-        // Update the chat object with new member count and group info
-        if (onChatUpdated && chat) {
-            onChatUpdated({
-                ...chat,
-                memberCount: updatedGroupInfo.memberCount,
-                groupIcon: updatedGroupInfo.groupIcon,
-                groupName: updatedGroupInfo.groupName
-            });
+            toast.error(err.message || 'Attachment upload failed');
+        } finally {
+            setUploading(false);
         }
     };
 
     if (!chat) {
         return (
-            <div className="chat-window-container empty-chat-state">
-                <div className="empty-icon-wrapper">
-                    <FiSend size={48} style={{ marginLeft: '5px' }} />
+            <div className="hidden md:flex flex-1 flex-col items-center justify-center p-10 text-center bg-canvas/50">
+                <div className="w-16 h-16 rounded-3xl bg-accent-soft text-accent flex items-center justify-center mb-4">
+                    <FiUsers className="w-8 h-8" />
                 </div>
-                <h3 className="empty-title">Your Messages</h3>
-                <p style={{ color: 'var(--secondary-text)', marginBottom: '20px' }}>Send private photos and messages to a friend or group.</p>
-                <button className="empty-btn">Send Message</button>
+                <h2 className="font-display text-xl font-bold text-ink">Your Samvaad Inbox</h2>
+                <p className="mt-1.5 text-sm text-muted max-w-sm">
+                    Select a conversation on the left or create a group chat to start messaging in real time.
+                </p>
             </div>
         );
     }
 
     return (
-        <div className="chat-window-container">
-            <div className="chat-window-header">
-                <button className="back-btn" onClick={onBack}>
-                    <FiArrowLeft size={24} />
+        <div className="flex flex-col h-full bg-canvas/40 relative min-w-0">
+            {/* Header */}
+            <header className="h-16 px-4 bg-surface border-b border-line flex items-center gap-3 shrink-0">
+                <button
+                    type="button"
+                    onClick={onBack}
+                    aria-label="Back to chats"
+                    className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-ink hover:bg-subtle"
+                >
+                    <FiArrowLeft className="w-5 h-5" />
                 </button>
-                <div className="chat-header-avatar">
-                    {chat.type === 'group' ? (
-                        chat.groupIcon ? (
-                            <img src={chat.groupIcon} alt="group" />
-                        ) : (
-                            <div style={{ width: '100%', height: '100%', background: '#dbdbdb', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}>
-                                <FiUsers size={20} />
-                            </div>
-                        )
-                    ) : (
-                        <>
-                            {chat.user?.profilePic ? (
-                                <img src={chat.user.profilePic} alt="avatar" />
-                            ) : (
-                                <div style={{ width: '100%', height: '100%', background: '#dbdbdb' }}></div>
-                            )}
-                            {isOnline && <div className="online-dot-header"></div>}
-                        </>
-                    )}
-                </div>
-                <div className="chat-header-info">
-                    <span className="chat-window-username">
-                        {chat.type === 'group' ? chat.groupName : chat.user?.username}
-                    </span>
-                    <span className="chat-window-status">
-                        {chat.type === 'group' ? (
-                            `${chat.memberCount || 0} members`
-                        ) : (
-                            isTyping ? <span style={{ color: '#0095f6', fontWeight: 'bold' }}>Typing...</span> : (isOnline ? 'Active now' : 'Offline')
-                        )}
-                    </span>
-                </div>
-                <div className="chat-header-actions">
-                    {chat.type === 'group' && (
-                        <FiInfo size={24} onClick={() => setShowGroupInfo(true)} style={{ cursor: 'pointer' }} />
-                    )}
-                </div>
-            </div>
 
-            <div className="chat-messages-area">
-                {messages.map((msg, index) => {
-                    const isSent = msg.senderId === user.id;
-                    const messageDate = new Date(msg.createdAt);
-                    const timeDisplay = messageDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                {isGroup ? (
+                    <button
+                        type="button"
+                        onClick={() => setShowGroupInfo(true)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                    >
+                        <Avatar src={pic} name={title} size="sm" />
+                        <div className="min-w-0">
+                            <p className="text-sm font-bold text-ink truncate">{title}</p>
+                            <p className="text-xs text-muted truncate">
+                                {typingUsers.length > 0 ? `${typingUsers.join(', ')} typing...` : `${chat.memberCount || ''} members`}
+                            </p>
+                        </div>
+                    </button>
+                ) : (
+                    <Link to={`/profile/${peer?.id}`} className="flex items-center gap-3 min-w-0 flex-1">
+                        <Avatar src={pic} name={title} size="sm" online={isOnline} />
+                        <div className="min-w-0">
+                            <p className="text-sm font-bold text-ink truncate">{title}</p>
+                            <p className="text-xs text-muted truncate">
+                                {typingUsers.length > 0 ? 'Typing...' : (isOnline ? 'Online now' : `@${peer?.username}`)}
+                            </p>
+                        </div>
+                    </Link>
+                )}
 
-                    let showDateHeader = false;
-                    let dateHeaderText = '';
+                {isGroup && (
+                    <button
+                        type="button"
+                        onClick={() => setShowGroupInfo(true)}
+                        aria-label="Group info"
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
+                    >
+                        <FiInfo className="w-5 h-5" />
+                    </button>
+                )}
+            </header>
 
-                    if (index === 0) {
-                        showDateHeader = true;
-                    } else {
-                        const prevMsgDate = new Date(messages[index - 1].createdAt);
-                        if (prevMsgDate.toDateString() !== messageDate.toDateString()) {
-                            showDateHeader = true;
-                        }
-                    }
-
-                    if (showDateHeader) {
-                        const now = new Date();
-                        const isToday = messageDate.toDateString() === now.toDateString();
-                        const isYesterday = new Date(now - 86400000).toDateString() === messageDate.toDateString();
-
-                        if (isToday) dateHeaderText = 'Today';
-                        else if (isYesterday) dateHeaderText = 'Yesterday';
-                        else dateHeaderText = messageDate.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
-                    }
-
-                    return (
-                        <React.Fragment key={`msg_${msg.id}_${msg.senderId}_${index}`}>
-                            {showDateHeader && (
-                                <div className="date-header">
-                                    <span>{dateHeaderText}</span>
-                                </div>
-                            )}
-                            <div className={`message-row ${isSent ? 'sent' : 'received'}`}>
-                                {!isSent && (
-                                    <div className="message-avatar">
-                                        {msg.Sender?.profilePic || chat.user?.profilePic ? (
-                                            <img src={msg.Sender?.profilePic || chat.user?.profilePic} alt={msg.Sender?.username || chat.user?.username} />
-                                        ) : (
-                                            <div style={{ width: '100%', height: '100%', background: '#dbdbdb', borderRadius: '50%' }}></div>
-                                        )}
-                                    </div>
+            {/* Messages Thread */}
+            <div className="flex-1 overflow-y-auto px-4 py-5 space-y-3">
+                {loading ? (
+                    <Spinner size="sm" label="Loading messages..." />
+                ) : messages.length === 0 ? (
+                    <div className="text-center py-12">
+                        <p className="text-sm font-medium text-muted">No messages yet. Say hello!</p>
+                    </div>
+                ) : (
+                    messages.map((msg) => {
+                        const isMine = msg.senderId === user?.id;
+                        const mediaUrl = getMediaUrl(msg.mediaUrl);
+                        return (
+                            <div
+                                key={msg.id}
+                                className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}
+                            >
+                                {!isMine && isGroup && (
+                                    <Avatar src={msg.Sender?.profilePic} name={msg.Sender?.username} size="xs" />
                                 )}
-                                <div className="message-content">
-                                    {chat.type === 'group' && !isSent && (
-                                        <div style={{ fontSize: '0.75rem', color: 'var(--secondary-text)', marginBottom: '2px' }}>
-                                            {msg.Sender?.username}
+
+                                <div className={`max-w-[78%] sm:max-w-[65%] space-y-1.5 ${isMine ? 'items-end flex flex-col' : ''}`}>
+                                    {!isMine && isGroup && msg.Sender?.username && (
+                                        <span className="text-[11px] font-semibold text-muted ml-1">
+                                            @{msg.Sender.username}
+                                        </span>
+                                    )}
+
+                                    {msg.SharedPost && <SharedPostPreview post={msg.SharedPost} />}
+
+                                    {mediaUrl && (
+                                        <div className="rounded-2xl overflow-hidden border border-line bg-black/90 max-w-xs">
+                                            {msg.mediaType === 'video' ? (
+                                                <video src={mediaUrl} controls className="max-h-64 w-full object-contain" />
+                                            ) : (
+                                                <img src={mediaUrl} alt="Attachment" className="max-h-64 w-full object-cover" />
+                                            )}
                                         </div>
                                     )}
-                                    <div className="message-bubble">
-                                        {msg.mediaUrl && (
-                                            msg.mediaType === 'video' ? (
-                                                <video src={msg.mediaUrl} controls className="message-media" />
-                                            ) : (
-                                                <img src={msg.mediaUrl} alt="attachment" className="message-media" />
-                                            )
+
+                                    {msg.text && (
+                                        <div
+                                            className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words ${
+                                                isMine
+                                                    ? 'bg-accent text-white rounded-br-sm'
+                                                    : 'bg-surface border border-line text-ink rounded-bl-sm'
+                                            }`}
+                                        >
+                                            {msg.text}
+                                        </div>
+                                    )}
+
+                                    <div className="flex items-center gap-1 text-[10px] text-muted px-1">
+                                        <span>
+                                            {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        </span>
+                                        {isMine && !isGroup && (
+                                            msg.status === 'read'
+                                                ? <FiCheckCircle className="w-3 h-3 text-accent" title="Read" />
+                                                : <FiCheck className="w-3 h-3" title="Sent" />
                                         )}
-                                        {msg.text && <p style={{ margin: 0 }}>{msg.text}</p>}
                                     </div>
-                                    <span className="message-timestamp" title={messageDate.toLocaleString()}>
-                                        {timeDisplay}
-                                        {isSent && msg.status === 'read' && ' • Read'}
-                                    </span>
                                 </div>
                             </div>
-                        </React.Fragment>
-                    );
-                })}
-                {isTyping && chat.type !== 'group' && (
-                    <div className="message-row received">
-                        <div className="message-avatar">
-                            {chat.user?.profilePic ? (
-                                <img src={chat.user.profilePic} alt={chat.user.username} />
-                            ) : (
-                                <div style={{ width: '100%', height: '100%', background: '#dbdbdb', borderRadius: '50%' }}></div>
-                            )}
-                        </div>
-                        <div className="message-content">
-                            <div className="message-bubble typing-bubble">
-                                <div className="typing-dots">
-                                    <span></span><span></span><span></span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                        );
+                    })
                 )}
-                <div ref={messagesEndRef} />
+                <div ref={endRef} />
             </div>
 
-            {showEmojiPicker && (
-                <div className="emoji-picker-container">
-                    <EmojiPicker onEmojiClick={onEmojiClick} width={300} height={400} theme="dark" />
+            {/* Emoji Picker Popover */}
+            {showEmoji && (
+                <div className="absolute bottom-20 left-4 z-30 pop-shadow rounded-2xl overflow-hidden border border-line">
+                    <EmojiPicker
+                        theme={isDark ? 'dark' : 'light'}
+                        onEmojiClick={(emojiData) => setText((prev) => prev + emojiData.emoji)}
+                        height={350}
+                        width={300}
+                    />
                 </div>
             )}
 
-            <form className="chat-input-area" onSubmit={handleSend}>
-                <div className="chat-input-wrapper">
-                    <button
-                        type="button"
-                        className="chat-action-btn"
-                        aria-label="Choose emoji"
-                        onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                    >
-                        <FiSmile size={24} />
-                    </button>
-                    <textarea
-                        className="chat-input"
-                        placeholder="Message..."
-                        aria-label="Type a message"
-                        value={newMessage}
-                        onChange={handleTyping}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault();
-                                handleSend(e);
-                            }
-                        }}
-                        rows={1}
-                    />
-                    {newMessage && (
-                        <button type="submit" className="chat-send-btn" aria-label="Send message">Send</button>
-                    )}
-                </div>
+            {/* Composer */}
+            <form onSubmit={handleSend} className="px-3 sm:px-4 py-3 bg-surface border-t border-line flex items-center gap-2 shrink-0">
+                <button
+                    type="button"
+                    onClick={() => setShowEmoji((v) => !v)}
+                    aria-label="Emoji picker"
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition shrink-0"
+                >
+                    <FiSmile className="w-5 h-5" />
+                </button>
 
-                {!newMessage && (
-                    <div className="chat-input-actions">
-                        <button
-                            type="button"
-                            className="chat-action-btn"
-                            aria-label="Voice message"
-                            onClick={handleMic}
-                            style={{ color: isRecording ? 'red' : 'inherit' }}
-                        >
-                            <FiMic size={24} />
-                        </button>
-                        <input
-                            type="file"
-                            ref={fileInputRef}
-                            style={{ display: 'none' }}
-                            accept="image/*,video/*"
-                            onChange={handleImageUpload}
-                        />
-                        <button
-                            type="button"
-                            className="chat-action-btn"
-                            aria-label="Attach image"
-                            onClick={() => fileInputRef.current?.click()}
-                        >
-                            <FiImage size={24} />
-                        </button>
-                        <button
-                            type="button"
-                            className="chat-action-btn"
-                            aria-label="Like"
-                            onClick={handleLike}
-                        >
-                            <FiHeart size={24} />
-                        </button>
-                    </div>
-                )}
+                <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => fileRef.current?.click()}
+                    aria-label="Attach media"
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition shrink-0"
+                >
+                    {uploading ? (
+                        <span className="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+                    ) : (
+                        <FiPaperclip className="w-5 h-5" />
+                    )}
+                </button>
+                <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*,video/*,audio/*"
+                    className="hidden"
+                    onChange={(e) => {
+                        handleFileUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                    }}
+                />
+
+                <input
+                    type="text"
+                    value={text}
+                    onChange={(e) => {
+                        setText(e.target.value);
+                        emitTyping();
+                    }}
+                    placeholder="Write a message..."
+                    maxLength={5000}
+                    className="flex-1 min-w-0 px-4 py-2.5 rounded-2xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
+                />
+
+                <button
+                    type="submit"
+                    disabled={!text.trim() || sending}
+                    aria-label="Send message"
+                    className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center hover:bg-accent-hover disabled:opacity-45 transition shrink-0 active:scale-95"
+                >
+                    <FiSend className="w-4 h-4" />
+                </button>
             </form>
 
-            <GroupInfoDrawer
-                isOpen={showGroupInfo}
-                onClose={() => setShowGroupInfo(false)}
-                conversationId={chat.conversationId || chat.id}
-                onGroupUpdated={handleGroupUpdated}
-            />
+            {showGroupInfo && isGroup && (
+                <GroupInfoDrawer
+                    conversationId={convId}
+                    onClose={() => setShowGroupInfo(false)}
+                    onChanged={() => window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'))}
+                    onLeftOrDeleted={() => {
+                        window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'));
+                        onLeftGroup?.();
+                    }}
+                />
+            )}
         </div>
     );
-};
-
-export default ChatWindow;
+}

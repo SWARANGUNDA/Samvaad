@@ -1,142 +1,117 @@
-import React, { useState, useEffect } from 'react';
-import { FiX, FiSearch } from 'react-icons/fi';
-import './ShareModal.css';
-import { API_BASE_URL } from '../config/api';
+import { useState, useEffect } from 'react';
+import { FiSearch, FiSend, FiCopy, FiCheck } from 'react-icons/fi';
+import { apiFetch } from '../config/api';
+import { useToast } from '../context/ToastContext';
+import Modal from './ui/Modal';
+import Avatar from './ui/Avatar';
+import Button from './ui/Button';
+import { Spinner } from './ui/Feedback';
 
-const ShareModal = ({ isOpen, onClose, post }) => {
+export default function ShareModal({ post, onClose, onShared }) {
+    const toast = useToast();
     const [users, setUsers] = useState([]);
-    const [searchTerm, setSearchTerm] = useState('');
+    const [query, setQuery] = useState('');
     const [loading, setLoading] = useState(true);
+    const [sendingTo, setSendingTo] = useState(null);
+    const [copied, setCopied] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            fetchFollowersAndFollowing();
-        }
-    }, [isOpen]);
+        let active = true;
+        apiFetch('/users/followers-following')
+            .then((data) => { if (active) setUsers(Array.isArray(data) ? data : []); })
+            .catch(() => { if (active) setUsers([]); })
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, []);
 
-    const fetchFollowersAndFollowing = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_BASE_URL}/users/followers-following`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (response.ok) {
-                const data = await response.json();
-                setUsers(data);
-            }
-        } catch (err) {
-            console.error('Failed to fetch users:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleShare = async (targetUser) => {
-        try {
-            const token = localStorage.getItem('token');
-
-            // First, create or get conversation with target user
-            const convResponse = await fetch(`${API_BASE_URL}/messages/conversations`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ targetUserId: targetUser.id })
-            });
-
-            if (!convResponse.ok) {
-                throw new Error('Failed to create conversation');
-            }
-
-            const { conversationId } = await convResponse.json();
-
-            // Send message with post link
-            const messageResponse = await fetch(`${API_BASE_URL}/messages/conversations/${conversationId}/messages`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    text: `Check out this post: ${window.location.origin}/post/${post.id}`
-                })
-            });
-
-            // Track share
-            await fetch(`${API_BASE_URL}/posts/${post.id}/share`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ targetUserId: targetUser.id })
-            });
-
-            if (messageResponse.ok) {
-                alert(`Shared with ${targetUser.username}!`);
-                onClose();
-            }
-        } catch (err) {
-            console.error('Failed to share:', err);
-            alert('Failed to share post');
-        }
-    };
-
-    const filteredUsers = users.filter(user =>
-        user.username.toLowerCase().includes(searchTerm.toLowerCase())
+    const filtered = users.filter((u) =>
+        `${u.username} ${u.fullname || ''}`.toLowerCase().includes(query.trim().toLowerCase())
     );
 
-    if (!isOpen) return null;
+    const handleCopyLink = async () => {
+        const link = `${window.location.origin}/post/${post.id}`;
+        try {
+            await navigator.clipboard.writeText(link);
+            setCopied(true);
+            toast.success('Post link copied');
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            toast.error('Could not copy link');
+        }
+    };
+
+    const handleSendToUser = async (targetUser) => {
+        if (sendingTo) return;
+        setSendingTo(targetUser.id);
+        try {
+            const conv = await apiFetch('/messages/conversations', {
+                method: 'POST',
+                body: { targetUserId: targetUser.id }
+            });
+            await apiFetch(`/messages/conversations/${conv.conversationId}/messages`, {
+                method: 'POST',
+                body: { sharedPostId: post.id }
+            });
+            const shareRes = await apiFetch(`/posts/${post.id}/share`, { method: 'POST' });
+            onShared?.(shareRes?.sharesCount);
+            toast.success(`Shared with @${targetUser.username}`);
+            onClose?.();
+        } catch (err) {
+            toast.error(err.message || 'Could not share post');
+        } finally {
+            setSendingTo(null);
+        }
+    };
 
     return (
-        <div className="share-modal-overlay" onClick={onClose}>
-            <div className="share-modal" onClick={(e) => e.stopPropagation()}>
-                <div className="share-modal-header">
-                    <h3>Share</h3>
-                    <button className="share-close-btn" onClick={onClose}>
-                        <FiX size={24} />
-                    </button>
-                </div>
+        <Modal open onClose={onClose} title="Share post" subtitle="Send directly to a connection or copy link" maxWidth="max-w-md">
+            <button
+                type="button"
+                onClick={handleCopyLink}
+                className="w-full mb-4 flex items-center justify-between px-4 py-3 rounded-2xl bg-subtle hover:bg-line/70 transition text-sm font-semibold text-ink"
+            >
+                <span className="truncate">{window.location.origin}/post/{post.id}</span>
+                {copied ? <FiCheck className="w-4 h-4 text-success shrink-0" /> : <FiCopy className="w-4 h-4 text-muted shrink-0" />}
+            </button>
 
-                <div className="share-search">
-                    <FiSearch />
-                    <input
-                        type="text"
-                        placeholder="Search"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                </div>
-
-                <div className="share-users-list">
-                    {loading ? (
-                        <div className="share-loading">Loading...</div>
-                    ) : filteredUsers.length === 0 ? (
-                        <div className="share-empty">No users found</div>
-                    ) : (
-                        filteredUsers.map(user => (
-                            <div key={user.id} className="share-user-item" onClick={() => handleShare(user)}>
-                                <div className="share-user-avatar">
-                                    {user.profilePic ? (
-                                        <img src={user.profilePic} alt={user.username} />
-                                    ) : (
-                                        <div className="share-avatar-placeholder">
-                                            {user.username.charAt(0).toUpperCase()}
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="share-user-info">
-                                    <div className="share-username">{user.username}</div>
-                                    <div className="share-fullname">{user.fullname || user.username}</div>
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
+            <div className="relative mb-3">
+                <FiSearch className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Filter followers & following..."
+                    className="w-full pl-10 pr-4 py-2 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
+                />
             </div>
-        </div>
-    );
-};
 
-export default ShareModal;
+            {loading ? (
+                <Spinner size="sm" />
+            ) : filtered.length === 0 ? (
+                <p className="text-sm text-muted text-center py-6">
+                    {users.length === 0 ? 'Follow people to share posts directly.' : 'No matching contacts.'}
+                </p>
+            ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {filtered.map((u) => (
+                        <div key={u.id} className="flex items-center gap-3 p-2 rounded-2xl hover:bg-subtle transition">
+                            <Avatar src={u.profilePic} name={u.fullname || u.username} size="sm" />
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold text-ink truncate">@{u.username}</p>
+                                {u.fullname && <p className="text-xs text-muted truncate">{u.fullname}</p>}
+                            </div>
+                            <Button
+                                size="sm"
+                                loading={sendingTo === u.id}
+                                disabled={Boolean(sendingTo && sendingTo !== u.id)}
+                                onClick={() => handleSendToUser(u)}
+                            >
+                                <FiSend className="w-3.5 h-3.5" /> Send
+                            </Button>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Modal>
+    );
+}

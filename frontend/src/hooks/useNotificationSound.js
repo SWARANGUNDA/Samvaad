@@ -5,9 +5,11 @@ export const useNotificationSound = () => {
     const [permission, setPermission] = useState('default');
     const audioRef = useRef(null);
 
+
     useEffect(() => {
         // Check notification permission
         if ('Notification' in window) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setPermission(Notification.permission);
         }
 

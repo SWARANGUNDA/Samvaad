@@ -1,106 +1,71 @@
 const express = require('express');
 const router = express.Router();
+
 const { User, Post, Like, Comment, SavedPost } = require('../models');
 const { authenticateToken } = require('../middleware/auth');
+const { asyncHandler } = require('../middleware/errorHandler');
 
-// Get liked posts history
-router.get('/liked', authenticateToken, async (req, res) => {
-    try {
-        const userId = req.user.id;
+const POST_USER_INCLUDE = {
+    model: Post,
+    required: true,
+    include: [{
+        model: User,
+        attributes: ['id', 'username', 'fullname', 'profilePic']
+    }]
+};
 
-        const likedPosts = await Like.findAll({
-            where: { userId },
-            include: [{
-                model: Post,
-                include: [{
-                    model: User,
-                    attributes: ['id', 'username', 'fullname', 'profilePic']
-                }]
-            }],
-            order: [['createdAt', 'DESC']],
-            limit: 50
-        });
+router.get('/liked', authenticateToken, asyncHandler(async (req, res) => {
+    const liked = await Like.findAll({
+        where: { userId: req.user.id },
+        include: [POST_USER_INCLUDE],
+        order: [['createdAt', 'DESC']],
+        limit: 60
+    });
 
-        const posts = likedPosts.map(like => ({
-            ...like.Post.toJSON(),
-            likedAt: like.createdAt
-        }));
+    res.json(
+        liked
+            .filter(item => item.Post)
+            .map(item => ({ ...item.Post.toJSON(), likedAt: item.createdAt, isLiked: true }))
+    );
+}));
 
-        res.json(posts);
-    } catch (err) {
-        console.error('Error fetching liked posts:', err);
-        res.status(500).json({ error: err.message });
-    }
-});
+router.get('/commented', authenticateToken, asyncHandler(async (req, res) => {
+    const comments = await Comment.findAll({
+        where: { userId: req.user.id },
+        include: [POST_USER_INCLUDE],
+        order: [['createdAt', 'DESC']],
+        limit: 60
+    });
 
-// Get commented posts history
-router.get('/commented', authenticateToken, async (req, res) => {
-    try {
-        const userId = req.user.id;
-
-        const commentedPosts = await Comment.findAll({
-            where: { userId },
-            include: [{
-                model: Post,
-                include: [{
-                    model: User,
-                    attributes: ['id', 'username', 'fullname', 'profilePic']
-                }]
-            }],
-            order: [['createdAt', 'DESC']],
-            limit: 50
-        });
-
-        // Get unique posts
-        const uniquePosts = [];
-        const seenPostIds = new Set();
-
-        for (const comment of commentedPosts) {
-            if (!seenPostIds.has(comment.postId)) {
-                seenPostIds.add(comment.postId);
-                uniquePosts.push({
-                    ...comment.Post.toJSON(),
-                    commentedAt: comment.createdAt,
-                    lastComment: comment.text
-                });
-            }
+    const uniquePosts = [];
+    const seen = new Set();
+    for (const comment of comments) {
+        if (comment.Post && !seen.has(comment.postId)) {
+            seen.add(comment.postId);
+            uniquePosts.push({
+                ...comment.Post.toJSON(),
+                commentedAt: comment.createdAt,
+                lastComment: comment.text
+            });
         }
-
-        res.json(uniquePosts);
-    } catch (err) {
-        console.error('Error fetching commented posts:', err);
-        res.status(500).json({ error: err.message });
     }
-});
 
-// Get saved posts
-router.get('/saved', authenticateToken, async (req, res) => {
-    try {
-        const userId = req.user.id;
+    res.json(uniquePosts);
+}));
 
-        const savedPosts = await SavedPost.findAll({
-            where: { userId },
-            include: [{
-                model: Post,
-                include: [{
-                    model: User,
-                    attributes: ['id', 'username', 'fullname', 'profilePic']
-                }]
-            }],
-            order: [['createdAt', 'DESC']],
-            limit: 50
-        });
+router.get('/saved', authenticateToken, asyncHandler(async (req, res) => {
+    const saved = await SavedPost.findAll({
+        where: { userId: req.user.id },
+        include: [POST_USER_INCLUDE],
+        order: [['createdAt', 'DESC']],
+        limit: 60
+    });
 
-        const posts = savedPosts.map(saved => ({
-            ...saved.Post.toJSON(),
-            savedAt: saved.createdAt
-        }));
-
-        res.json(posts);
-    } catch (err) {
-        console.error('Error fetching saved posts:', err);
-        res.status(500).json({ error: err.message });
-    }
-});
+    res.json(
+        saved
+            .filter(item => item.Post)
+            .map(item => ({ ...item.Post.toJSON(), savedAt: item.createdAt, isSaved: true }))
+    );
+}));
 
 module.exports = router;

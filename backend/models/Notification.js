@@ -3,7 +3,7 @@ const { sequelize } = require('../db');
 
 const Notification = sequelize.define('Notification', {
     type: {
-        type: DataTypes.ENUM('like', 'comment', 'follow', 'message', 'mention'),
+        type: DataTypes.ENUM('like', 'comment', 'follow', 'follow_request', 'message', 'mention'),
         allowNull: false
     },
     userId: {
@@ -18,10 +18,10 @@ const Notification = sequelize.define('Notification', {
     },
     referenceId: {
         type: DataTypes.INTEGER,
-        allowNull: true // ID of the post, comment, etc.
+        allowNull: true
     },
     payload: {
-        type: DataTypes.JSON, // Stores preview text, mediaUrl, etc.
+        type: DataTypes.JSON,
         defaultValue: {}
     },
     isRead: {
@@ -30,9 +30,8 @@ const Notification = sequelize.define('Notification', {
     }
 }, {
     indexes: [
-        { fields: ['userId', 'createdAt'] }, // For fetching lists
-        { fields: ['userId', 'isRead'] },    // For counting unread
-        // Unique constraint for idempotency: User shouldn't get same notification twice
+        { fields: ['userId', 'createdAt'] },
+        { fields: ['userId', 'isRead'] },
         { unique: true, fields: ['userId', 'actorId', 'type', 'referenceId'] }
     ]
 });

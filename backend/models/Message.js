@@ -6,7 +6,8 @@ const Message = sequelize.define('Message', {
     mediaUrl: DataTypes.STRING,
     mediaType: {
         type: DataTypes.ENUM('image', 'video', 'file'),
-        defaultValue: 'image'
+        allowNull: true,
+        defaultValue: null
     },
     status: {
         type: DataTypes.ENUM('sending', 'sent', 'delivered', 'read'),
@@ -14,14 +15,27 @@ const Message = sequelize.define('Message', {
     },
     clientMessageId: {
         type: DataTypes.UUID,
-        allowNull: true // Allow null for legacy messages or system messages
+        allowNull: true,
+        unique: true
     },
     attachments: {
-        type: DataTypes.JSONB, // Store array of { url, type, size, ... }
+        type: DataTypes.JSONB,
         defaultValue: []
+    },
+    sharedPostId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        references: { model: 'Posts', key: 'id' }
     },
     deliveredAt: DataTypes.DATE,
     readAt: DataTypes.DATE
+}, {
+    indexes: [
+        { fields: ['conversationId', 'createdAt'] },
+        { fields: ['senderId'] },
+        { fields: ['receiverId', 'readAt'] },
+        { fields: ['status'] }
+    ]
 });
 
 module.exports = Message;

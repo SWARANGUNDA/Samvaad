@@ -24,6 +24,10 @@ const GroupMember = sequelize.define('GroupMember', {
     leftAt: {
         type: DataTypes.DATE,
         allowNull: true
+    },
+    lastReadAt: {
+        type: DataTypes.DATE,
+        allowNull: true
     }
 }, {
     indexes: [

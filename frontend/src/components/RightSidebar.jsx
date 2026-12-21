@@ -1,98 +1,103 @@
-import React, { useEffect, useState } from 'react';
-import './RightSidebar.css';
-import { API_BASE_URL } from '../config/api';
-import DefaultAvatar from './DefaultAvatar';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { apiFetch } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import Avatar from './ui/Avatar';
+import FollowButton from './ui/FollowButton';
 
-const RightSidebar = () => {
-    const [suggestions, setSuggestions] = useState([]);
-    const [user, setUser] = useState(null);
+export default function RightSidebar() {
+    const { user } = useAuth();
+    const [suggested, setSuggested] = useState([]);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Load current user
-        try {
-            const storedUser = JSON.parse(localStorage.getItem('user'));
-            if (storedUser) setUser(storedUser);
-        } catch (e) {
-            console.error('Error parsing user from localStorage', e);
-            localStorage.removeItem('user'); // Clear bad data
-        }
-
-        // Fetch suggestions
-        const fetchSuggestions = async () => {
-            try {
-                const token = localStorage.getItem('token');
-                if (!token) return;
-
-                const response = await fetch(`${API_BASE_URL}/users/suggested`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-
-                if (response.ok) {
-                    const data = await response.json();
-                    setSuggestions(data); // API now returns isFollowing status
-                }
-            } catch (err) {
-                console.error('Failed to fetch suggestions', err);
-            }
-        };
-
-        fetchSuggestions();
+        let active = true;
+        apiFetch('/users/suggested')
+            .then((data) => {
+                if (active) setSuggested(Array.isArray(data) ? data.slice(0, 5) : []);
+            })
+            .catch(() => {
+                if (active) setSuggested([]);
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => { active = false; };
     }, []);
 
-    const handleFollow = async (targetId) => {
-        // Optimistic update
-        setSuggestions(prev => prev.map(u =>
-            u.id === targetId ? { ...u, isFollowing: !u.isFollowing } : u
-        ));
-
-        try {
-            const token = localStorage.getItem('token');
-            await fetch(`${API_BASE_URL}/users/${targetId}/follow`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-        } catch (err) {
-            console.error('Failed to follow user:', err);
-            // Rollback
-            setSuggestions(prev => prev.map(u =>
-                u.id === targetId ? { ...u, isFollowing: !u.isFollowing } : u
-            ));
-        }
-    };
-
     return (
-        <div className="right-sidebar">
-            {/* User switch removed as per request */}
-            <div className="suggestions-section">
-                <div className="suggestions-header">
-                    <span className="suggestions-title">Suggested for you</span>
-                    <span className="see-all">See All</span>
+        <aside className="hidden xl:block w-80 shrink-0 space-y-5">
+            {/* Current User Card */}
+            <div className="rounded-3xl bg-surface border border-line p-4 card-shadow">
+                <Link to="/profile" className="flex items-center gap-3 group">
+                    <Avatar src={user?.profilePic} name={user?.fullname || user?.username} size="md" />
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-ink truncate group-hover:text-accent transition">
+                            {user?.fullname || user?.username}
+                        </p>
+                        <p className="text-xs text-muted truncate">@{user?.username}</p>
+                    </div>
+                    <span className="text-xs font-semibold text-accent">View</span>
+                </Link>
+            </div>
+
+            {/* Suggested Creators */}
+            <div className="rounded-3xl bg-surface border border-line p-4 card-shadow">
+                <div className="flex items-center justify-between mb-3.5">
+                    <h3 className="text-sm font-bold text-ink">People to follow</h3>
+                    <Link to="/explore" className="text-xs font-semibold text-accent hover:underline">
+                        See all
+                    </Link>
                 </div>
 
-                {suggestions.map(user => (
-                    <div className="suggestion-item" key={user.id}>
-                        <div className="user-info">
-                            {user.profilePic ? (
-                                <img src={user.profilePic} alt={user.username} className="user-avatar-sm" />
-                            ) : (
-                                <DefaultAvatar size="sm" />
-                            )}
-                            <div className="user-details">
-                                <span className="username">{user.username}</span>
-                                <span className="suggestion-info">{user.fullname || 'Suggested for you'}</span>
+                {loading ? (
+                    <div className="space-y-3 animate-pulse">
+                        {[1, 2, 3].map((i) => (
+                            <div key={i} className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-subtle" />
+                                <div className="flex-1 space-y-1.5">
+                                    <div className="h-3 w-24 rounded bg-subtle" />
+                                    <div className="h-2.5 w-16 rounded bg-subtle" />
+                                </div>
                             </div>
-                        </div>
-                        <button
-                            className={`action-link ${user.isFollowing ? 'following' : 'follow'}`}
-                            onClick={() => handleFollow(user.id)}
-                        >
-                            {user.isFollowing ? 'Following' : 'Follow'}
-                        </button>
+                        ))}
                     </div>
-                ))}
+                ) : suggested.length === 0 ? (
+                    <p className="text-xs text-muted py-2">No suggestions right now.</p>
+                ) : (
+                    <div className="space-y-3">
+                        {suggested.map((person) => (
+                            <div key={person.id} className="flex items-center gap-3">
+                                <Link to={`/profile/${person.id}`} className="flex items-center gap-2.5 min-w-0 flex-1 group">
+                                    <Avatar src={person.profilePic} name={person.fullname || person.username} size="sm" />
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-semibold text-ink truncate group-hover:text-accent transition">
+                                            {person.username}
+                                        </p>
+                                        <p className="text-xs text-muted truncate">
+                                            {person.fullname || 'Samvaad member'}
+                                        </p>
+                                    </div>
+                                </Link>
+                                <FollowButton
+                                    userId={person.id}
+                                    initialFollowing={person.isFollowing}
+                                    initialPending={person.followRequestPending}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
-        </div>
-    );
-};
 
-export default RightSidebar;
+            <div className="px-2 text-xs text-muted/80 leading-relaxed">
+                <p>Samvaad · B.Tech Web Development Showcase</p>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <Link to="/ai" className="hover:text-ink transition">AI Studio</Link>
+                    <Link to="/analytics" className="hover:text-ink transition">Analytics</Link>
+                    <Link to="/history" className="hover:text-ink transition">History</Link>
+                </div>
+            </div>
+        </aside>
+    );
+}

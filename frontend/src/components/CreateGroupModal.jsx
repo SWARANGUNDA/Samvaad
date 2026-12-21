@@ -1,193 +1,159 @@
-import React, { useState, useEffect } from 'react';
-import { API_BASE_URL } from '../config/api';
-import { FiX, FiSearch, FiUsers } from 'react-icons/fi';
-import './CreateGroupModal.css';
+import { useState, useEffect } from 'react';
+import { FiSearch, FiCheck } from 'react-icons/fi';
+import { apiFetch } from '../config/api';
+import { useToast } from '../context/ToastContext';
+import Modal from './ui/Modal';
+import Avatar from './ui/Avatar';
+import Button from './ui/Button';
+import { Spinner } from './ui/Feedback';
 
-const CreateGroupModal = ({ isOpen, onClose, onGroupCreated }) => {
+export default function CreateGroupModal({ onClose, onGroupCreated }) {
+    const toast = useToast();
     const [groupName, setGroupName] = useState('');
-    const [searchQuery, setSearchQuery] = useState('');
-    const [allUsers, setAllUsers] = useState([]);
-    const [selectedUsers, setSelectedUsers] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [query, setQuery] = useState('');
+    const [users, setUsers] = useState([]);
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [creating, setCreating] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            fetchUsers();
-        }
-    }, [isOpen]);
-
-    const fetchUsers = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            // Fetch followers/following as potential group members
-            const res = await fetch(`${API_BASE_URL}/users/followers-following`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                // API returns a flat array of users already deduplicated
-                if (Array.isArray(data)) {
-                    setAllUsers(data);
-                } else {
-                    console.error('Unexpected data format:', data);
-                    setAllUsers([]);
-                }
-            } else {
-                // Fallback: try to get users via search with a wildcard
-                const searchRes = await fetch(`${API_BASE_URL}/users/search?q=a`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (searchRes.ok) {
-                    const searchData = await searchRes.json();
-                    setAllUsers(searchData);
-                }
+        let active = true;
+        const load = async () => {
+            setLoading(true);
+            try {
+                const endpoint = query.trim()
+                    ? `/users/search?q=${encodeURIComponent(query.trim())}`
+                    : '/users/followers-following';
+                const data = await apiFetch(endpoint);
+                if (active) setUsers(Array.isArray(data) ? data : []);
+            } catch {
+                if (active) setUsers([]);
+            } finally {
+                if (active) setLoading(false);
             }
-        } catch (err) {
-            console.error('Failed to fetch users:', err);
-        }
-    };
+        };
+        const timer = setTimeout(load, query.trim() ? 250 : 0);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [query]);
 
-    const toggleUser = (userId) => {
-        setSelectedUsers(prev =>
-            prev.includes(userId)
-                ? prev.filter(id => id !== userId)
-                : [...prev, userId]
+    const toggleMember = (id) => {
+        setSelectedIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
         );
     };
 
-    const handleCreate = async () => {
+    const handleCreate = async (e) => {
+        e.preventDefault();
         if (!groupName.trim()) {
-            alert('Please enter a group name');
+            toast.error('Please enter a group name.');
             return;
         }
-        if (selectedUsers.length === 0) {
-            alert('Please select at least one member');
+        if (selectedIds.length === 0) {
+            toast.error('Please select at least one member.');
             return;
         }
-
-        setLoading(true);
+        setCreating(true);
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/groups`, {
+            const res = await apiFetch('/groups', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    groupName: groupName.trim(),
-                    memberIds: selectedUsers
-                })
+                body: { groupName: groupName.trim(), memberIds: selectedIds }
             });
-
-            if (res.ok) {
-                const data = await res.json();
-                onGroupCreated(data.conversation);
-                handleClose();
-            } else {
-                alert('Failed to create group');
-            }
+            toast.success(`Group "${groupName.trim()}" created!`);
+            onGroupCreated?.(res.conversation);
+            onClose?.();
         } catch (err) {
-            console.error('Create group error:', err);
-            alert('Failed to create group');
+            toast.error(err.message || 'Could not create group');
         } finally {
-            setLoading(false);
+            setCreating(false);
         }
     };
-
-    const handleClose = () => {
-        setGroupName('');
-        setSearchQuery('');
-        setSelectedUsers([]);
-        onClose();
-    };
-
-    const filteredUsers = allUsers.filter(user =>
-        user.username.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-
-    if (!isOpen) return null;
 
     return (
-        <>
-            <div className="modal-overlay" onClick={handleClose}></div>
-            <div className="create-group-modal">
-                <div className="modal-header">
-                    <h2>New Group</h2>
-                    <FiX className="close-icon" onClick={handleClose} />
+        <Modal open onClose={onClose} title="New group chat" subtitle="Connect with multiple friends in real time" maxWidth="max-w-md">
+            <form onSubmit={handleCreate} className="space-y-4">
+                <div>
+                    <label htmlFor="grp-name" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                        Group Name
+                    </label>
+                    <input
+                        id="grp-name"
+                        type="text"
+                        required
+                        maxLength={100}
+                        value={groupName}
+                        onChange={(e) => setGroupName(e.target.value)}
+                        placeholder="e.g. Project Squad, Hostel Crew"
+                        className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
+                    />
                 </div>
 
-                <div className="modal-body">
-                    <div className="group-name-section">
+                <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="grp-search" className="text-xs font-semibold text-muted uppercase tracking-wider">
+                            Add Members
+                        </label>
+                        {selectedIds.length > 0 && (
+                            <span className="text-xs font-semibold text-accent">{selectedIds.length} selected</span>
+                        )}
+                    </div>
+                    <div className="relative">
+                        <FiSearch className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
+                            id="grp-search"
                             type="text"
-                            placeholder="Group name"
-                            value={groupName}
-                            onChange={(e) => setGroupName(e.target.value)}
-                            className="group-name-input"
-                            maxLength={50}
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Search users..."
+                            className="w-full pl-10 pr-4 py-2 rounded-xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
                         />
                     </div>
+                </div>
 
-                    <div className="members-section">
-                        <div className="section-header">
-                            <span>Add Members</span>
-                            <span className="member-count">{selectedUsers.length} selected</span>
-                        </div>
-
-                        <div className="search-box">
-                            <FiSearch />
-                            <input
-                                type="text"
-                                placeholder="Search users..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="users-list">
-                            {filteredUsers.map(user => (
-                                <div
-                                    key={user.id}
-                                    className="user-item"
-                                    onClick={() => toggleUser(user.id)}
+                <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
+                    {loading ? (
+                        <Spinner size="sm" />
+                    ) : users.length === 0 ? (
+                        <p className="text-sm text-muted text-center py-6">No users found.</p>
+                    ) : (
+                        users.map((u) => {
+                            const selected = selectedIds.includes(u.id);
+                            return (
+                                <button
+                                    key={u.id}
+                                    type="button"
+                                    onClick={() => toggleMember(u.id)}
+                                    className={`w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition ${
+                                        selected ? 'bg-accent-soft border border-accent/30' : 'hover:bg-subtle border border-transparent'
+                                    }`}
                                 >
-                                    <div className="user-avatar">
-                                        {user.profilePic ? (
-                                            <img src={user.profilePic} alt={user.username} />
-                                        ) : (
-                                            <FiUsers />
-                                        )}
+                                    <Avatar src={u.profilePic} name={u.fullname || u.username} size="sm" />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold text-ink truncate">@{u.username}</p>
+                                        {u.fullname && <p className="text-xs text-muted truncate">{u.fullname}</p>}
                                     </div>
-                                    <div className="user-info">
-                                        <div className="username">{user.username}</div>
-                                        <div className="user-email">{user.email}</div>
-                                    </div>
-                                    <input
-                                        type="checkbox"
-                                        checked={selectedUsers.includes(user.id)}
-                                        onChange={() => { }}
-                                        className="user-checkbox"
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                                    <span
+                                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${
+                                            selected ? 'bg-accent border-accent text-white' : 'border-line'
+                                        }`}
+                                    >
+                                        {selected && <FiCheck className="w-3 h-3" />}
+                                    </span>
+                                </button>
+                            );
+                        })
+                    )}
                 </div>
 
-                <div className="modal-footer">
-                    <button className="btn-cancel" onClick={handleClose}>Cancel</button>
-                    <button
-                        className="btn-create"
-                        onClick={handleCreate}
-                        disabled={loading || !groupName.trim() || selectedUsers.length === 0}
-                    >
-                        {loading ? 'Creating...' : 'Create Group'}
-                    </button>
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
+                    <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                    <Button type="submit" loading={creating} disabled={!groupName.trim() || selectedIds.length === 0}>
+                        Create Group
+                    </Button>
                 </div>
-            </div>
-        </>
+            </form>
+        </Modal>
     );
-};
-
-export default CreateGroupModal;
+}

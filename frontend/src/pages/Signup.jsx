@@ -1,279 +1,179 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { FiEye, FiEyeOff, FiUser, FiLock, FiMail, FiAlertCircle, FiCheckCircle } from 'react-icons/fi';
-import './Auth.css';
-import { API_BASE_URL } from '../config/api';
+import { useState } from 'react';
+import { Link, useNavigate, Navigate } from 'react-router-dom';
+import { FiUser, FiMail, FiLock, FiEye, FiEyeOff, FiSmile, FiSun, FiMoon } from 'react-icons/fi';
+import { apiFetch } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
+import BrandLogo from '../components/ui/BrandLogo';
+import Button from '../components/ui/Button';
 
-const Signup = () => {
-    const [formData, setFormData] = useState({
-        username: '',
-        email: '',
-        password: '',
-        confirmPassword: ''
-    });
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [passwordStrength, setPasswordStrength] = useState(0);
+export default function Signup() {
+    const { isAuthenticated, login } = useAuth();
+    const { isDark, toggleTheme } = useTheme();
+    const toast = useToast();
     const navigate = useNavigate();
 
-    useEffect(() => {
-        const token = localStorage.getItem('token');
-        if (token) {
-            navigate('/', { replace: true });
-        }
-    }, [navigate]);
+    const [form, setForm] = useState({ fullname: '', username: '', email: '', password: '' });
+    const [showPassword, setShowPassword] = useState(false);
+    const [error, setError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
 
-    useEffect(() => {
-        const password = formData.password;
-        let strength = 0;
-        if (password.length >= 6) strength++;
-        if (password.length >= 10) strength++;
-        if (/[a-z]/.test(password) && /[A-Z]/.test(password)) strength++;
-        if (/\d/.test(password)) strength++;
-        if (/[^a-zA-Z\d]/.test(password)) strength++;
-        setPasswordStrength(strength);
-    }, [formData.password]);
+    if (isAuthenticated) return <Navigate to="/" replace />;
 
-    const handleChange = (e) => {
-        setFormData({
-            ...formData,
-            [e.target.name]: e.target.value
-        });
-        setError('');
+    const handleChange = (field) => (e) => {
+        setForm((prev) => ({ ...prev, [field]: e.target.value }));
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
-
-        if (formData.password !== formData.confirmPassword) {
-            setError("Passwords don't match!");
-            return;
-        }
-
-        if (formData.password.length < 6) {
-            setError("Password must be at least 6 characters long");
-            return;
-        }
-
-        setLoading(true);
-
+        setSubmitting(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/auth/register`, {
+            const data = await apiFetch('/auth/register', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    username: formData.username,
-                    email: formData.email,
-                    password: formData.password
-                })
+                body: {
+                    fullname: form.fullname.trim(),
+                    username: form.username.trim(),
+                    email: form.email.trim(),
+                    password: form.password
+                },
+                skipAuthRedirect: true
             });
-
-            const data = await response.json();
-
-            if (response.ok) {
-                localStorage.setItem('token', data.token);
-                localStorage.setItem('user', JSON.stringify(data.user));
-                navigate('/', { replace: true });
-            } else {
-                if (data.errors && Array.isArray(data.errors)) {
-                    setError(data.errors.map(err => err.message).join(', '));
-                } else {
-                    setError(data.message || 'Registration failed. Please try again.');
-                }
-            }
+            login(data.token, data.user);
+            toast.success('Account created! Welcome to Samvaad.');
+            navigate('/', { replace: true });
         } catch (err) {
-            console.error('Signup error:', err);
-            setError('Unable to connect to server. Please try again.');
+            setError(err.message || 'Could not create account');
         } finally {
-            setLoading(false);
+            setSubmitting(false);
         }
     };
-
-    const getStrengthLabel = () => {
-        if (passwordStrength === 0) return { text: '', color: '' };
-        if (passwordStrength <= 2) return { text: 'Weak', color: '#ef4444' };
-        if (passwordStrength <= 3) return { text: 'Medium', color: '#f59e0b' };
-        return { text: 'Strong', color: '#10b981' };
-    };
-
-    const strengthInfo = getStrengthLabel();
 
     return (
-        <div className="auth-page">
-            <div className="auth-container">
-                <div className="auth-card">
-                    <div className="auth-brand">
-                        <div className="brand-icon">
-                            <img src="/logo.jpg" alt="SAMVAAD Logo" className="brand-logo" />
-                        </div>
-                        <h1 className="brand-name">SAMVAAD</h1>
-                    </div>
+        <div className="min-h-screen bg-canvas text-ink flex flex-col">
+            <header className="max-w-6xl w-full mx-auto px-5 h-16 flex items-center justify-between">
+                <Link to="/get-started"><BrandLogo /></Link>
+                <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label="Toggle theme"
+                    className="w-9 h-9 rounded-full border border-line bg-surface flex items-center justify-center text-muted hover:text-ink transition"
+                >
+                    {isDark ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
+                </button>
+            </header>
 
-                    <div className="auth-header">
-                        <h2 className="auth-title">Create Account</h2>
-                        <p className="auth-subtitle">Join SAMVAAD and start sharing</p>
+            <main className="flex-1 flex items-center justify-center p-5">
+                <div className="w-full max-w-md rounded-3xl bg-surface border border-line p-7 sm:p-8 card-shadow">
+                    <div className="text-center mb-7">
+                        <h1 className="font-display text-2xl font-bold tracking-tight">Create your account</h1>
+                        <p className="mt-1.5 text-sm text-muted">Join conversations, reels, and AI creation</p>
                     </div>
 
                     {error && (
-                        <div className="error-message">
-                            <FiAlertCircle />
-                            <span>{error}</span>
+                        <div className="mb-5 px-4 py-3 rounded-2xl bg-rose-soft border border-rose/25 text-rose text-sm font-medium">
+                            {error}
                         </div>
                     )}
 
-                    <form className="auth-form" onSubmit={handleSubmit}>
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="username">Username</label>
-                            <div className="input-wrapper">
-                                <FiUser className="input-icon" />
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <div>
+                            <label htmlFor="signup-fullname" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                Full name
+                            </label>
+                            <div className="relative">
+                                <FiSmile className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                                 <input
+                                    id="signup-fullname"
                                     type="text"
-                                    id="username"
-                                    name="username"
-                                    className="form-input"
-                                    placeholder="Choose a username"
-                                    value={formData.username}
-                                    onChange={handleChange}
+                                    required
+                                    value={form.fullname}
+                                    onChange={handleChange('fullname')}
+                                    placeholder="Your name"
+                                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-subtle border border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm outline-none transition"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label htmlFor="signup-username" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                Username
+                            </label>
+                            <div className="relative">
+                                <FiUser className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                    id="signup-username"
+                                    type="text"
                                     required
                                     autoComplete="username"
-                                    minLength={3}
-                                    maxLength={30}
+                                    value={form.username}
+                                    onChange={handleChange('username')}
+                                    placeholder="letters, numbers, underscores"
+                                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-subtle border border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm outline-none transition"
                                 />
                             </div>
-                            <p className="input-hint">3-30 characters, letters, numbers, and underscores only</p>
                         </div>
 
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="email">Email</label>
-                            <div className="input-wrapper">
-                                <FiMail className="input-icon" />
+                        <div>
+                            <label htmlFor="signup-email" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                Email
+                            </label>
+                            <div className="relative">
+                                <FiMail className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                                 <input
+                                    id="signup-email"
                                     type="email"
-                                    id="email"
-                                    name="email"
-                                    className="form-input"
-                                    placeholder="Enter your email"
-                                    value={formData.email}
-                                    onChange={handleChange}
                                     required
                                     autoComplete="email"
+                                    value={form.email}
+                                    onChange={handleChange('email')}
+                                    placeholder="you@example.com"
+                                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-subtle border border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm outline-none transition"
                                 />
                             </div>
                         </div>
 
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="password">Password</label>
-                            <div className="input-wrapper">
-                                <FiLock className="input-icon" />
+                        <div>
+                            <label htmlFor="signup-password" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                Password
+                            </label>
+                            <div className="relative">
+                                <FiLock className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                                 <input
+                                    id="signup-password"
                                     type={showPassword ? 'text' : 'password'}
-                                    id="password"
-                                    name="password"
-                                    className="form-input"
-                                    placeholder="Create a password"
-                                    value={formData.password}
-                                    onChange={handleChange}
                                     required
                                     autoComplete="new-password"
-                                    minLength={6}
+                                    value={form.password}
+                                    onChange={handleChange('password')}
+                                    placeholder="Min 6 chars & at least 1 number"
+                                    className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-subtle border border-transparent focus:border-accent focus:bg-surface text-ink placeholder:text-muted text-sm outline-none transition"
                                 />
                                 <button
                                     type="button"
-                                    className="password-toggle"
-                                    onClick={() => setShowPassword(!showPassword)}
+                                    onClick={() => setShowPassword((v) => !v)}
                                     aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
                                 >
-                                    {showPassword ? <FiEyeOff /> : <FiEye />}
+                                    {showPassword ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
                                 </button>
                             </div>
-                            {formData.password && (
-                                <div className="password-strength">
-                                    <div className="strength-bar">
-                                        <div
-                                            className="strength-fill"
-                                            style={{
-                                                width: `${(passwordStrength / 5) * 100}%`,
-                                                backgroundColor: strengthInfo.color
-                                            }}
-                                        ></div>
-                                    </div>
-                                    {strengthInfo.text && (
-                                        <span className="strength-label" style={{ color: strengthInfo.color }}>
-                                            {strengthInfo.text}
-                                        </span>
-                                    )}
-                                </div>
-                            )}
                         </div>
 
-                        <div className="form-group">
-                            <label className="form-label" htmlFor="confirmPassword">Confirm Password</label>
-                            <div className="input-wrapper">
-                                <FiLock className="input-icon" />
-                                <input
-                                    type={showConfirmPassword ? 'text' : 'password'}
-                                    id="confirmPassword"
-                                    name="confirmPassword"
-                                    className="form-input"
-                                    placeholder="Confirm your password"
-                                    value={formData.confirmPassword}
-                                    onChange={handleChange}
-                                    required
-                                    autoComplete="new-password"
-                                />
-                                <button
-                                    type="button"
-                                    className="password-toggle"
-                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                                >
-                                    {showConfirmPassword ? <FiEyeOff /> : <FiEye />}
-                                </button>
-                            </div>
-                            {formData.confirmPassword && formData.password === formData.confirmPassword && (
-                                <p className="input-success">
-                                    <FiCheckCircle /> Passwords match
-                                </p>
-                            )}
-                        </div>
-
-                        <button
-                            type="submit"
-                            className="auth-button"
-                            disabled={loading}
-                        >
-                            {loading ? (
-                                <>
-                                    <span className="spinner"></span>
-                                    Creating account...
-                                </>
-                            ) : (
-                                'Create Account'
-                            )}
-                        </button>
+                        <Button type="submit" loading={submitting} size="lg" className="w-full mt-2">
+                            Create account
+                        </Button>
                     </form>
 
-                    <div className="auth-footer">
-                        <p>
-                            Already have an account?{' '}
-                            <Link to="/login" className="auth-link">
-                                Sign in
-                            </Link>
-                        </p>
-                    </div>
+                    <p className="mt-6 text-center text-sm text-muted">
+                        Already have an account?{' '}
+                        <Link to="/login" className="font-semibold text-accent hover:underline">
+                            Sign in
+                        </Link>
+                    </p>
                 </div>
-
-                <div className="auth-decoration">
-                    <div className="decoration-circle circle-1"></div>
-                    <div className="decoration-circle circle-2"></div>
-                    <div className="decoration-circle circle-3"></div>
-                </div>
-            </div>
+            </main>
         </div>
     );
-};
-
-export default Signup;
+}

@@ -1,152 +1,154 @@
-const express = require('express');
-const cors = require('cors');
-const dotenv = require('dotenv');
-const path = require('path');
-const { createClient } = require('redis');
-const client = require('prom-client');
-const { sequelize } = require('./models');
+require('dotenv').config();
 
-// Security middleware
-const { apiLimiter, authLimiter, chatbotLimiter, uploadLimiter } = require('./middleware/rateLimiter');
+const express = require('express');
+const http = require('http');
+const cors = require('cors');
+const helmet = require('helmet');
+const path = require('path');
+const client = require('prom-client');
+
+const logger = require('./utils/logger');
+const { sequelize } = require('./models');
+const { initSocket, getAllowedOrigins } = require('./socket');
+const { apiLimiter } = require('./middleware/rateLimiter');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
 
-const postsRouter = require('./routes/posts');
-const videosRouter = require('./routes/videos');
-const authRouter = require('./routes/auth');
-const historyRouter = require('./routes/history');
-
-dotenv.config();
-
-const http = require('http');
-const { initSocket } = require('./socket');
+if (!process.env.JWT_SECRET) {
+    logger.error('FATAL: JWT_SECRET environment variable is not set.');
+    process.exit(1);
+}
 
 const app = express();
-const server = http.createServer(app); // Create HTTP server
+const server = http.createServer(app);
+const PORT = parseInt(process.env.PORT || '3001', 10);
 
-const PORT = process.env.PORT || 3001;
+app.set('trust proxy', 1);
 
-// Redis Client
-const redisClient = createClient({
-    url: process.env.REDIS_URL || 'redis://localhost:6379',
-    socket: {
-        reconnectStrategy: false
-    }
-});
-
-redisClient.on('error', (err) => {
-    if (process.env.REDIS_ENABLED === 'true') {
-        logger.error('Redis Client Error', err);
-    }
-});
-
-(async () => {
-    if (process.env.REDIS_ENABLED === 'true') {
-        try {
-            await redisClient.connect();
-            logger.info('Connected to Redis');
-        } catch (err) {
-            logger.error('Failed to connect to Redis, caching disabled');
-        }
-    } else {
-        logger.info('Redis disabled by configuration');
-    }
-})();
-
-// Prometheus Metrics
-const collectDefaultMetrics = client.collectDefaultMetrics;
-collectDefaultMetrics();
-
-const httpRequestDurationMicroseconds = new client.Histogram({
+// Prometheus metrics
+client.collectDefaultMetrics();
+const httpRequestDuration = new client.Histogram({
     name: 'http_request_duration_seconds',
     help: 'Duration of HTTP requests in seconds',
     labelNames: ['method', 'route', 'code'],
-    buckets: [0.1, 0.5, 1, 1.5, 2, 5]
+    buckets: [0.05, 0.1, 0.5, 1, 2, 5]
 });
 
-const logger = require('./utils/logger');
+// Security headers (cross-origin resource policy allows /uploads media in browser)
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 
-// Middleware to measure request duration
+// Strict CORS allowlist
+const allowedOrigins = getAllowedOrigins();
+app.use(cors({
+    origin: (origin, cb) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return cb(null, true);
+        }
+        return cb(new Error('Origin not allowed by CORS'));
+    },
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
+// Request logging & duration timing
 app.use((req, res, next) => {
-    logger.info(`${req.method} ${req.url}`);
-    const end = httpRequestDurationMicroseconds.startTimer();
+    const end = httpRequestDuration.startTimer();
     res.on('finish', () => {
-        end({ method: req.method, route: req.route ? req.route.path : req.path, code: res.statusCode });
-        logger.info(`Finished ${req.method} ${req.url} - ${res.statusCode}`);
+        const route = req.route ? req.route.path : req.path;
+        end({ method: req.method, route, code: res.statusCode });
+        if (req.path !== '/api/health') {
+            logger.info(`${req.method} ${req.path} -> ${res.statusCode}`);
+        }
     });
     next();
 });
 
-// Middleware
-app.use(cors({
-    origin: true,
-    credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization']
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// Safe static serving for local fallback uploads
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+    setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+    }
 }));
-app.use(express.json({ limit: '10mb' })); // Add size limit
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Apply global rate limiter to all API routes
-app.use('/api/', apiLimiter);
-
-// Make redisClient available to routes
-app.use((req, res, next) => {
-    req.redisClient = redisClient;
+// Expose Socket.IO to all routes BEFORE mounting routers
+app.use((req, _res, next) => {
+    req.io = app.get('io') || null;
     next();
 });
 
-// Routes with specific rate limiters
-app.use('/api/auth', authRouter); // Auth limiter applied in routes
-app.use('/api/posts', postsRouter);
-app.use('/api/videos', videosRouter);
-app.use('/api/history', historyRouter);
+// Global API rate limiter
+app.use('/api/', apiLimiter);
+
+// Health check
+app.get('/api/health', async (_req, res) => {
+    try {
+        await sequelize.authenticate();
+        res.json({
+            status: 'ok',
+            database: 'connected',
+            redis: process.env.REDIS_ENABLED === 'true' ? 'enabled' : 'disabled',
+            uptime: Math.floor(process.uptime())
+        });
+    } catch {
+        res.status(503).json({ status: 'degraded', database: 'disconnected' });
+    }
+});
+
+// API Routes
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/posts', require('./routes/posts'));
+app.use('/api/history', require('./routes/history'));
 app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/messages', require('./routes/messages'));
 app.use('/api/chat', require('./routes/chat'));
 app.use('/api/groups', require('./routes/groups'));
 app.use('/api/notifications', require('./routes/notifications'));
-app.use('/api/chatbot', require('./routes/chatbot')); // Chatbot limiter applied in routes
+app.use('/api/chatbot', require('./routes/chatbot'));
 
+// Metrics endpoint (protected in production via METRICS_TOKEN)
 app.get('/metrics', async (req, res) => {
+    if (process.env.NODE_ENV === 'production') {
+        const expected = process.env.METRICS_TOKEN;
+        const provided = req.headers.authorization;
+        if (!expected || provided !== `Bearer ${expected}`) {
+            return res.status(403).json({ error: 'Forbidden' });
+        }
+    }
     res.set('Content-Type', client.register.contentType);
     res.end(await client.register.metrics());
 });
 
-app.get('/', (req, res) => {
-    res.send('Social Media Backend is running');
+app.get('/', (_req, res) => {
+    res.json({ name: 'Samvaad API', status: 'running', health: '/api/health' });
 });
 
-// 404 handler - must be after all routes
+// 404 & Global error handler (must be last)
 app.use(notFound);
-
-// Global Error Handler - must be last
 app.use(errorHandler);
 
-// Sync DB and start server
 (async () => {
     try {
-        // Initialize Socket.IO first
+        await sequelize.authenticate();
+        logger.info('PostgreSQL connection established');
+
+        const syncMode = process.env.DB_SYNC_ALTER === 'true' ? { alter: true } : {};
+        await sequelize.sync(syncMode);
+        logger.info('Database schema synced');
+
         const io = await initSocket(server);
+        app.set('io', io);
+        logger.info('Socket.IO initialized');
 
-        // Make io available to routes via req
-        app.use((req, res, next) => {
-            req.io = io;
-            next();
-        });
-
-        // Sync database
-        await sequelize.sync();
-        logger.info('Database synced successfully');
-
-        // Start server
         server.listen(PORT, () => {
-            logger.info(`Server running on port ${PORT}`);
-            logger.info('Socket.IO initialized and ready');
+            logger.info(`Samvaad backend running on http://localhost:${PORT}`);
         });
     } catch (err) {
-        logger.error('Failed to start server:', err);
+        logger.error(`Failed to start server: ${err.message}`);
         process.exit(1);
     }
 })();
-

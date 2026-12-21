@@ -1,113 +1,97 @@
 const express = require('express');
 const router = express.Router();
+
 const { authenticateToken } = require('../middleware/auth');
 const ChatbotConversation = require('../models/ChatbotConversation');
 const chatbotService = require('../services/chatbotService');
-
-// Security middleware
 const { chatbotLimiter } = require('../middleware/rateLimiter');
-const { chatbotMessageValidation } = require('../middleware/validation');
+const { chatbotMessageValidation, elaborateSuggestionValidation } = require('../middleware/validation');
 const { asyncHandler } = require('../middleware/errorHandler');
 
-/**
- * POST /api/chatbot/message
- * Send a message to the chatbot - with rate limiting and validation
- */
+// Send message to Bittu AI companion
 router.post('/message', authenticateToken, chatbotLimiter, chatbotMessageValidation, asyncHandler(async (req, res) => {
-    const { message } = req.body;
     const userId = req.user.id;
+    const text = req.body.message.trim();
 
-    console.log(`[Chatbot] User ${userId} sent: "${message}"`);
+    await ChatbotConversation.create({ userId, message: text, sender: 'user' });
 
-    // Save user message
-    await ChatbotConversation.create({
-        userId,
-        message: message.trim(),
-        sender: 'user'
-    });
-
-    // Get conversation history for context (last 10 messages)
-    const history = await ChatbotConversation.findAll({
+    const recent = await ChatbotConversation.findAll({
         where: { userId },
         order: [['createdAt', 'DESC']],
         limit: 10
     });
+    const contextHistory = recent.reverse();
 
-    // Reverse to get chronological order
-    const contextHistory = history.reverse();
+    const { text: botResponse, isFallback } = await chatbotService.generateResponse(text, contextHistory);
 
-    console.log(`[Chatbot] Context history length: ${contextHistory.length}`);
-    if (contextHistory.length > 0) {
-        console.log(`[Chatbot] Last message in context: "${contextHistory[contextHistory.length - 1].message}"`);
-    }
-
-    // Generate AI response with context
-    const botResponse = await chatbotService.generateResponse(
-        message.trim(),
-        contextHistory
-    );
-
-    console.log(`[Chatbot] Bot response: "${botResponse}"`);
-
-    // Save bot response
     const botMessage = await ChatbotConversation.create({
         userId,
         message: botResponse,
-        sender: 'bot'
+        sender: 'bot',
+        metadata: { isFallback }
     });
 
     res.json({
         success: true,
+        isFallback,
         message: botMessage,
         response: botResponse
     });
 }));
 
-/**
- * GET /api/chatbot/history
- * Get conversation history
- */
-router.get('/history', authenticateToken, async (req, res) => {
-    try {
-        const userId = req.user.id;
-        const limit = parseInt(req.query.limit) || 50;
+// Generate content ideas for a topic
+router.post('/content-suggestions', authenticateToken, chatbotLimiter, chatbotMessageValidation, asyncHandler(async (req, res) => {
+    const { text, isFallback } = await chatbotService.generateContentSuggestions(req.body.message.trim());
+    res.json({ success: true, isFallback, response: text });
+}));
 
-        const history = await ChatbotConversation.findAll({
-            where: { userId },
-            order: [['createdAt', 'ASC']],
-            limit
-        });
+// Get trending topics
+router.get('/trending-topics', authenticateToken, chatbotLimiter, asyncHandler(async (_req, res) => {
+    const { text, isFallback } = await chatbotService.generateTrendingTopics();
+    res.json({ success: true, isFallback, response: text });
+}));
 
-        res.json({
-            success: true,
-            history
-        });
-    } catch (error) {
-        console.error('Error fetching chat history:', error);
-        res.status(500).json({ error: 'Failed to fetch history' });
-    }
+// Elaborate a specific content idea
+router.post('/elaborate-suggestion', authenticateToken, chatbotLimiter, elaborateSuggestionValidation, asyncHandler(async (req, res) => {
+    const { text, isFallback } = await chatbotService.elaborateContentSuggestion(req.body.suggestion.trim());
+    res.json({ success: true, isFallback, analysis: text });
+}));
+
+// Quick starter suggestions
+router.get('/suggestions', authenticateToken, (_req, res) => {
+    res.json({
+        success: true,
+        suggestions: [
+            'Give me 3 creative Reel ideas for this weekend',
+            'Help me write a catchy caption for a sunset photo',
+            'How can I grow engagement on Samvaad?',
+            'Suggest a topic for my next blog post',
+            'What can you help me with?'
+        ]
+    });
 });
 
-/**
- * DELETE /api/chatbot/clear
- * Clear chat history
- */
-router.delete('/clear', authenticateToken, async (req, res) => {
-    try {
-        const userId = req.user.id;
+// Get latest conversation history (newest N rows in chronological order)
+router.get('/history', authenticateToken, asyncHandler(async (req, res) => {
+    const rawLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
 
-        await ChatbotConversation.destroy({
-            where: { userId }
-        });
+    const latest = await ChatbotConversation.findAll({
+        where: { userId: req.user.id },
+        order: [['createdAt', 'DESC']],
+        limit
+    });
 
-        res.json({
-            success: true,
-            message: 'Chat history cleared'
-        });
-    } catch (error) {
-        console.error('Error clearing chat history:', error);
-        res.status(500).json({ error: 'Failed to clear history' });
-    }
-});
+    res.json({
+        success: true,
+        history: latest.reverse()
+    });
+}));
+
+// Clear chat history
+router.delete('/clear', authenticateToken, asyncHandler(async (req, res) => {
+    await ChatbotConversation.destroy({ where: { userId: req.user.id } });
+    res.json({ success: true, message: 'Chat history cleared' });
+}));
 
 module.exports = router;

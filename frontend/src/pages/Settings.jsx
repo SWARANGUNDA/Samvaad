@@ -1,422 +1,403 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import CameraModal from '../components/CameraModal';
-import './Settings.css';
-import { API_BASE_URL } from '../config/api';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+    FiUser,
+    FiLock,
+    FiShield,
+    FiClock,
+    FiCamera,
+    FiBarChart2,
+    FiActivity,
+    FiLogOut,
+    FiMonitor,
+    FiSmartphone
+} from 'react-icons/fi';
+import { apiFetch, formatRelativeTime } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import Avatar from '../components/ui/Avatar';
+import Button from '../components/ui/Button';
+import { Spinner } from '../components/ui/Feedback';
 
-const Settings = () => {
-    const [activeTab, setActiveTab] = useState('edit-profile');
-    const [showCameraModal, setShowCameraModal] = useState(false);
-    const [profileImage, setProfileImage] = useState(null);
-    const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')) || null);
-    const [loginActivities, setLoginActivities] = useState([]);
-    const [isPrivate, setIsPrivate] = useState(false);
-    const [passwordData, setPasswordData] = useState({
-        oldPassword: '',
-        newPassword: '',
-        confirmPassword: ''
-    });
+const TABS = [
+    { key: 'profile', label: 'Edit Profile', icon: FiUser },
+    { key: 'password', label: 'Password', icon: FiLock },
+    { key: 'privacy', label: 'Privacy', icon: FiShield },
+    { key: 'activity', label: 'Login Activity', icon: FiClock }
+];
+
+export default function Settings() {
+    const { user, updateUser, setToken, logout } = useAuth();
+    const toast = useToast();
     const navigate = useNavigate();
+    const fileRef = useRef(null);
+
+    const [tab, setTab] = useState('profile');
+
+    // Profile form
+    const [profileForm, setProfileForm] = useState({
+        fullname: user?.fullname || '',
+        username: user?.username || '',
+        bio: user?.bio || ''
+    });
+    const [avatarFile, setAvatarFile] = useState(null);
+    const [avatarPreview, setAvatarPreview] = useState('');
+    const [savingProfile, setSavingProfile] = useState(false);
+
+    // Password form
+    const [pwForm, setPwForm] = useState({ oldPassword: '', newPassword: '', confirmPassword: '' });
+    const [savingPw, setSavingPw] = useState(false);
+
+    // Privacy
+    const [isPrivate, setIsPrivate] = useState(Boolean(user?.isPrivate));
+    const [savingPrivacy, setSavingPrivacy] = useState(false);
+
+    // Login activity
+    const [activity, setActivity] = useState([]);
+    const [loadingActivity, setLoadingActivity] = useState(false);
 
     useEffect(() => {
-        // Load current user data
-        const storedUser = JSON.parse(localStorage.getItem('user'));
-        if (storedUser) {
-            setUser(storedUser);
-            setIsPrivate(storedUser.isPrivate || false);
+        setProfileForm({
+            fullname: user?.fullname || '',
+            username: user?.username || '',
+            bio: user?.bio || ''
+        });
+        setIsPrivate(Boolean(user?.isPrivate));
+    }, [user]);
+
+    useEffect(() => {
+        if (!avatarFile) {
+            setAvatarPreview('');
+            return;
         }
-    }, []);
+        const url = URL.createObjectURL(avatarFile);
+        setAvatarPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [avatarFile]);
 
-    const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        navigate('/login');
-    };
+    useEffect(() => {
+        if (tab !== 'activity') return;
+        setLoadingActivity(true);
+        apiFetch('/auth/login-activity')
+            .then((data) => setActivity(Array.isArray(data) ? data : []))
+            .catch((err) => toast.error(err.message || 'Could not load login activity'))
+            .finally(() => setLoadingActivity(false));
+    }, [tab, toast]);
 
-    const handleFileChange = (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setProfileImage(reader.result);
-            };
-            reader.readAsDataURL(file);
-        }
-    };
-
-    const handleCameraCapture = (imageUrl) => {
-        setProfileImage(imageUrl);
-    };
-
-    const handleChangePassword = async () => {
+    const handleSaveProfile = async (e) => {
+        e.preventDefault();
+        setSavingProfile(true);
         try {
-            console.log('Starting password change...');
-            console.log('Password data:', {
-                hasOldPassword: !!passwordData.oldPassword,
-                hasNewPassword: !!passwordData.newPassword,
-                hasConfirmPassword: !!passwordData.confirmPassword
-            });
+            const fd = new FormData();
+            fd.append('fullname', profileForm.fullname.trim());
+            fd.append('username', profileForm.username.trim());
+            fd.append('bio', profileForm.bio.trim());
+            if (avatarFile) fd.append('profilePic', avatarFile);
 
-            if (passwordData.newPassword !== passwordData.confirmPassword) {
-                alert('New passwords do not match');
-                return;
-            }
+            const res = await apiFetch('/auth/me', { method: 'PUT', body: fd });
+            updateUser(res.user);
+            setAvatarFile(null);
+            toast.success('Profile updated!');
+        } catch (err) {
+            toast.error(err.message || 'Could not update profile');
+        } finally {
+            setSavingProfile(false);
+        }
+    };
 
-            if (passwordData.newPassword.length < 6) {
-                alert('New password must be at least 6 characters');
-                return;
-            }
-
-            const token = localStorage.getItem('token');
-            console.log('Token exists:', !!token);
-            console.log('API URL:', `${API_BASE_URL}/auth/change-password`);
-
-            const response = await fetch(`${API_BASE_URL}/auth/change-password`, {
+    const handleChangePassword = async (e) => {
+        e.preventDefault();
+        if (pwForm.newPassword !== pwForm.confirmPassword) {
+            toast.error('New passwords do not match.');
+            return;
+        }
+        setSavingPw(true);
+        try {
+            const res = await apiFetch('/auth/change-password', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    oldPassword: passwordData.oldPassword,
-                    newPassword: passwordData.newPassword
-                })
+                body: { oldPassword: pwForm.oldPassword, newPassword: pwForm.newPassword }
             });
-
-            console.log('Response status:', response.status);
-            const data = await response.json();
-            console.log('Response data:', data);
-
-            if (response.ok) {
-                alert('Password changed successfully!');
-                setPasswordData({ oldPassword: '', newPassword: '', confirmPassword: '' });
-            } else {
-                alert(data.message || data.error || 'Failed to change password');
-            }
+            if (res.token) setToken(res.token);
+            setPwForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+            toast.success('Password changed. Other devices have been signed out.');
         } catch (err) {
-            console.error('Error changing password:', err);
-            alert(`Error changing password: ${err.message}`);
+            toast.error(err.message || 'Could not change password');
+        } finally {
+            setSavingPw(false);
         }
     };
 
-    const fetchLoginActivity = async () => {
+    const handleTogglePrivacy = async () => {
+        const next = !isPrivate;
+        setSavingPrivacy(true);
         try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_BASE_URL}/auth/login-activity`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                setLoginActivities(data);
-            }
-        } catch (err) {
-            console.error('Error fetching login activity:', err);
-        }
-    };
-
-    const handlePrivacyToggle = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_BASE_URL}/users/privacy`, {
+            const res = await apiFetch('/users/privacy', {
                 method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ isPrivate: !isPrivate })
+                body: { isPrivate: next }
             });
-
-            if (response.ok) {
-                const data = await response.json();
-                setIsPrivate(data.isPrivate);
-
-                // Update user in localStorage
-                const updatedUser = { ...user, isPrivate: data.isPrivate };
-                localStorage.setItem('user', JSON.stringify(updatedUser));
-                setUser(updatedUser);
-
-                alert('Privacy setting updated successfully');
-            }
+            setIsPrivate(res.isPrivate);
+            updateUser({ isPrivate: res.isPrivate });
+            toast.success(res.isPrivate ? 'Your account is now private' : 'Your account is now public');
         } catch (err) {
-            console.error('Error updating privacy:', err);
-            alert('Failed to update privacy setting');
+            toast.error(err.message || 'Could not update privacy');
+        } finally {
+            setSavingPrivacy(false);
         }
     };
 
-    const renderContent = () => {
-        switch (activeTab) {
-            case 'edit-profile':
-                return (
-                    <div>
-                        <h2 className="settings-header">Edit Profile</h2>
-
-                        <div className="edit-profile-avatar-section">
-                            <div className="edit-profile-avatar">
-                                {profileImage ? (
-                                    <img src={profileImage} alt="Profile" className="avatar-img" />
-                                ) : (
-                                    <div className="avatar-placeholder"></div>
-                                )}
-                            </div>
-                            <div className="edit-profile-actions">
-                                <h3 className="username-display">{user?.username || 'username'}</h3>
-                                <div className="photo-options">
-                                    <label className="photo-option-btn">
-                                        Change Photo
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            onChange={handleFileChange}
-                                            style={{ display: 'none' }}
-                                        />
-                                    </label>
-                                    <button
-                                        className="photo-option-btn camera-btn"
-                                        onClick={() => setShowCameraModal(true)}
-                                    >
-                                        Take Photo
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="settings-form-group">
-                            <label className="settings-label">Name</label>
-                            <input
-                                type="text"
-                                className="settings-input"
-                                placeholder="Name"
-                                defaultValue={user?.fullname}
-                                id="fullname-input"
-                            />
-                        </div>
-                        <div className="settings-form-group">
-                            <label className="settings-label">Username</label>
-                            <input
-                                type="text"
-                                className="settings-input"
-                                placeholder="Username"
-                                defaultValue={user?.username}
-                                id="username-input"
-                            />
-                        </div>
-                        <div className="settings-form-group">
-                            <label className="settings-label">Bio</label>
-                            <textarea
-                                className="settings-input"
-                                placeholder="Bio"
-                                style={{ height: '80px', resize: 'vertical' }}
-                                defaultValue={user?.bio}
-                                id="bio-input"
-                            ></textarea>
-                        </div>
-                        <button className="settings-btn" onClick={async () => {
-                            try {
-                                const formData = new FormData();
-                                const bio = document.getElementById('bio-input').value;
-                                const fullname = document.getElementById('fullname-input').value;
-                                const username = document.getElementById('username-input').value;
-
-                                formData.append('bio', bio);
-                                formData.append('fullname', fullname);
-                                formData.append('username', username);
-
-                                // If profileImage is a base64 string (from camera), convert to blob
-                                if (profileImage && profileImage.startsWith('data:')) {
-                                    const res = await fetch(profileImage);
-                                    const blob = await res.blob();
-                                    formData.append('profilePic', blob, 'camera-capture.jpg');
-                                } else if (document.querySelector('input[type="file"]').files[0]) {
-                                    // If file input has a file
-                                    formData.append('profilePic', document.querySelector('input[type="file"]').files[0]);
-                                }
-
-                                const token = localStorage.getItem('token');
-                                const response = await fetch(`${API_BASE_URL}/auth/me`, {
-                                    method: 'PUT',
-                                    headers: {
-                                        'Authorization': `Bearer ${token}`
-                                    },
-                                    body: formData
-                                });
-
-                                if (response.ok) {
-                                    const data = await response.json();
-                                    localStorage.setItem('user', JSON.stringify(data.user));
-                                    setUser(data.user);
-                                    alert('Profile updated successfully');
-                                } else {
-                                    if (response.status === 401 || response.status === 403) {
-                                        alert('Session expired. Please login again.');
-                                        handleLogout();
-                                        return;
-                                    }
-                                    const errorData = await response.json();
-                                    console.error('Update failed:', errorData);
-                                    alert(`Failed to update profile: ${errorData.message || response.statusText}`);
-                                }
-                            } catch (err) {
-                                console.error('Error updating profile:', err);
-                                alert(`Error updating profile: ${err.message}`);
-                            }
-                        }}>Submit</button>
-                    </div>
-                );
-            case 'change-password':
-                return (
-                    <div>
-                        <h2 className="settings-header">Change Password</h2>
-                        <div className="settings-form-group">
-                            <label className="settings-label">Old Password</label>
-                            <input
-                                type="password"
-                                className="settings-input"
-                                value={passwordData.oldPassword}
-                                onChange={(e) => setPasswordData({ ...passwordData, oldPassword: e.target.value })}
-                            />
-                        </div>
-                        <div className="settings-form-group">
-                            <label className="settings-label">New Password</label>
-                            <input
-                                type="password"
-                                className="settings-input"
-                                value={passwordData.newPassword}
-                                onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                            />
-                        </div>
-                        <div className="settings-form-group">
-                            <label className="settings-label">Confirm New Password</label>
-                            <input
-                                type="password"
-                                className="settings-input"
-                                value={passwordData.confirmPassword}
-                                onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                            />
-                        </div>
-                        <button className="settings-btn" onClick={handleChangePassword}>Change Password</button>
-                    </div>
-                );
-            case 'privacy-security':
-                return (
-                    <div>
-                        <h2 className="settings-header">Privacy and Security</h2>
-                        <div className="settings-form-group">
-                            <div className="privacy-option">
-                                <div className="privacy-info">
-                                    <h3 className="privacy-title">Private Account</h3>
-                                    <p className="privacy-description">
-                                        When your account is private, only people you approve can see your photos and videos.
-                                        Your existing followers won't be affected.
-                                    </p>
-                                </div>
-                                <label className="toggle-switch">
-                                    <input
-                                        type="checkbox"
-                                        checked={isPrivate}
-                                        onChange={handlePrivacyToggle}
-                                    />
-                                    <span className="toggle-slider"></span>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                );
-            case 'login-activity':
-                return (
-                    <div>
-                        <h2 className="settings-header">Login Activity</h2>
-                        <p className="settings-subtitle">Review your recent login activity</p>
-                        {loginActivities.length === 0 ? (
-                            <div className="settings-info">
-                                <button className="settings-btn" onClick={fetchLoginActivity}>Load Login Activity</button>
-                            </div>
-                        ) : (
-                            <div className="login-activity-list">
-                                {loginActivities.map((activity, index) => (
-                                    <div key={activity.id} className="login-activity-item">
-                                        <div className="activity-icon">
-                                            <span>{activity.deviceType === 'Mobile' ? '📱' : '💻'}</span>
-                                        </div>
-                                        <div className="activity-details">
-                                            <div className="activity-device">{activity.deviceType || 'Desktop'}</div>
-                                            <div className="activity-time">
-                                                {new Date(activity.loginTime).toLocaleString()}
-                                            </div>
-                                            {activity.location && (
-                                                <div className="activity-location">{activity.location}</div>
-                                            )}
-                                        </div>
-                                        {index === 0 && <span className="activity-badge">Active Now</span>}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                );
-            default:
-                return <div>Select a setting</div>;
-        }
+    const handleLogoutAll = async () => {
+        const ok = await toast.confirm({
+            title: 'Sign out of all devices?',
+            message: 'All active sessions including this browser will be signed out.',
+            confirmLabel: 'Sign out everywhere',
+            danger: true
+        });
+        if (!ok) return;
+        logout({ callApi: true, allDevices: true });
+        navigate('/get-started');
     };
 
     return (
-        <div className="settings-container">
-            <div className="settings-sidebar">
-                <div
-                    className={`settings-tab ${activeTab === 'edit-profile' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('edit-profile')}
-                >
-                    Edit Profile
-                </div>
-                <div
-                    className={`settings-tab ${activeTab === 'change-password' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('change-password')}
-                >
-                    Change Password
-                </div>
-                <div
-                    className={`settings-tab ${activeTab === 'privacy-security' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('privacy-security')}
-                >
-                    Privacy and Security
-                </div>
-                <div
-                    className={`settings-tab ${activeTab === 'login-activity' ? 'active' : ''}`}
-                    onClick={() => {
-                        setActiveTab('login-activity');
-                        fetchLoginActivity();
-                    }}
-                >
-                    Login Activity
-                </div>
-                <div
-                    className="settings-tab"
-                    onClick={() => navigate('/analytics')}
-                >
-                    Analytics
-                </div>
-                <div
-                    className="settings-tab"
-                    onClick={() => navigate('/history')}
-                >
-                    History
-                </div>
-                <button className="settings-tab settings-btn logout" onClick={handleLogout}>
-                    Log Out
-                </button>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-12 space-y-6">
+            <div>
+                <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
+                <p className="text-sm text-muted">Manage your profile, security, and privacy preferences</p>
             </div>
-            <div className="settings-content">
-                {renderContent()}
+
+            <div className="grid md:grid-cols-12 gap-6 items-start">
+                {/* Side Menu */}
+                <aside className="md:col-span-4 rounded-3xl bg-surface border border-line p-3 space-y-1 card-shadow">
+                    <div className="flex md:flex-col gap-1 overflow-x-auto no-scrollbar">
+                        {TABS.map((item) => {
+                            const Icon = item.icon;
+                            return (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => setTab(item.key)}
+                                    className={`shrink-0 flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition ${
+                                        tab === item.key ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink hover:bg-subtle'
+                                    }`}
+                                >
+                                    <Icon className="w-4 h-4" /> {item.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="hidden md:block pt-2 mt-2 border-t border-line space-y-1">
+                        <Link to="/analytics" className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-muted hover:text-ink hover:bg-subtle transition">
+                            <FiBarChart2 className="w-4 h-4" /> Creator Analytics
+                        </Link>
+                        <Link to="/history" className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-muted hover:text-ink hover:bg-subtle transition">
+                            <FiActivity className="w-4 h-4" /> Activity History
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={handleLogoutAll}
+                            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium text-danger hover:bg-rose-soft/60 transition"
+                        >
+                            <FiLogOut className="w-4 h-4" /> Sign out all devices
+                        </button>
+                    </div>
+                </aside>
+
+                {/* Active Panel */}
+                <section className="md:col-span-8 rounded-3xl bg-surface border border-line p-6 card-shadow">
+                    {tab === 'profile' && (
+                        <form onSubmit={handleSaveProfile} className="space-y-5">
+                            <div className="flex items-center gap-4">
+                                <div className="relative">
+                                    <Avatar
+                                        src={avatarPreview || user?.profilePic}
+                                        name={profileForm.fullname || user?.username}
+                                        size="xl"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => fileRef.current?.click()}
+                                        aria-label="Change avatar"
+                                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center ring-2 ring-surface hover:bg-accent-hover transition"
+                                    >
+                                        <FiCamera className="w-4 h-4" />
+                                    </button>
+                                    <input
+                                        ref={fileRef}
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                            setAvatarFile(e.target.files?.[0] || null);
+                                            e.target.value = '';
+                                        }}
+                                    />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-bold text-ink">Profile photo</p>
+                                    <p className="text-xs text-muted mt-0.5">JPG, PNG, WEBP or GIF up to 5 MB.</p>
+                                </div>
+                            </div>
+
+                            <div className="grid sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="s-fullname" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                        Full name
+                                    </label>
+                                    <input
+                                        id="s-fullname"
+                                        type="text"
+                                        maxLength={100}
+                                        value={profileForm.fullname}
+                                        onChange={(e) => setProfileForm((p) => ({ ...p, fullname: e.target.value }))}
+                                        className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink text-sm outline-none focus:ring-2 focus:ring-accent"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="s-username" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                        Username
+                                    </label>
+                                    <input
+                                        id="s-username"
+                                        type="text"
+                                        maxLength={30}
+                                        value={profileForm.username}
+                                        onChange={(e) => setProfileForm((p) => ({ ...p, username: e.target.value }))}
+                                        className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink text-sm outline-none focus:ring-2 focus:ring-accent"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label htmlFor="s-bio" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                    Bio
+                                </label>
+                                <textarea
+                                    id="s-bio"
+                                    rows={4}
+                                    maxLength={500}
+                                    value={profileForm.bio}
+                                    onChange={(e) => setProfileForm((p) => ({ ...p, bio: e.target.value }))}
+                                    placeholder="Tell people a bit about yourself..."
+                                    className="w-full px-4 py-3 rounded-xl bg-subtle text-ink text-sm outline-none focus:ring-2 focus:ring-accent resize-none"
+                                />
+                            </div>
+
+                            <div className="flex justify-end">
+                                <Button type="submit" loading={savingProfile}>Save changes</Button>
+                            </div>
+                        </form>
+                    )}
+
+                    {tab === 'password' && (
+                        <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+                            <h2 className="text-base font-bold text-ink">Change Password</h2>
+                            <p className="text-xs text-muted">
+                                Changing your password revokes all other signed-in sessions immediately.
+                            </p>
+                            <div>
+                                <label htmlFor="pw-old" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                    Current password
+                                </label>
+                                <input
+                                    id="pw-old"
+                                    type="password"
+                                    required
+                                    value={pwForm.oldPassword}
+                                    onChange={(e) => setPwForm((p) => ({ ...p, oldPassword: e.target.value }))}
+                                    className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink text-sm outline-none focus:ring-2 focus:ring-accent"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="pw-new" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                    New password
+                                </label>
+                                <input
+                                    id="pw-new"
+                                    type="password"
+                                    required
+                                    value={pwForm.newPassword}
+                                    onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+                                    placeholder="Min 6 chars & 1 number"
+                                    className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink text-sm outline-none focus:ring-2 focus:ring-accent"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="pw-confirm" className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
+                                    Confirm new password
+                                </label>
+                                <input
+                                    id="pw-confirm"
+                                    type="password"
+                                    required
+                                    value={pwForm.confirmPassword}
+                                    onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                                    className="w-full px-4 py-2.5 rounded-xl bg-subtle text-ink text-sm outline-none focus:ring-2 focus:ring-accent"
+                                />
+                            </div>
+                            <Button type="submit" loading={savingPw}>Update Password</Button>
+                        </form>
+                    )}
+
+                    {tab === 'privacy' && (
+                        <div className="space-y-5">
+                            <h2 className="text-base font-bold text-ink">Account Privacy</h2>
+                            <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-subtle/70 border border-line">
+                                <div>
+                                    <p className="text-sm font-bold text-ink">Private Account</p>
+                                    <p className="text-xs text-muted mt-0.5 max-w-md leading-relaxed">
+                                        When enabled, only approved followers can view your posts, comments, likes, and connections. New followers must send a request.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={isPrivate}
+                                    disabled={savingPrivacy}
+                                    onClick={handleTogglePrivacy}
+                                    className={`relative w-12 h-7 rounded-full transition shrink-0 ${
+                                        isPrivate ? 'bg-accent' : 'bg-line'
+                                    }`}
+                                >
+                                    <span
+                                        className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                                            isPrivate ? 'translate-x-5' : ''
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {tab === 'activity' && (
+                        <div className="space-y-4">
+                            <h2 className="text-base font-bold text-ink">Recent Login Activity</h2>
+                            {loadingActivity ? (
+                                <Spinner size="sm" />
+                            ) : activity.length === 0 ? (
+                                <p className="text-sm text-muted py-6">No login records yet.</p>
+                            ) : (
+                                <div className="divide-y divide-line">
+                                    {activity.map((item) => (
+                                        <div key={item.id} className="flex items-center gap-3 py-3">
+                                            <div className="w-10 h-10 rounded-xl bg-subtle text-muted flex items-center justify-center shrink-0">
+                                                {item.deviceType === 'Mobile' ? <FiSmartphone className="w-5 h-5" /> : <FiMonitor className="w-5 h-5" />}
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-sm font-semibold text-ink">{item.deviceType || 'Device'} login</p>
+                                                <p className="text-xs text-muted">
+                                                    {item.ipAddress ? `IP ${item.ipAddress} · ` : ''}
+                                                    {new Date(item.loginTime).toLocaleString()}
+                                                </p>
+                                            </div>
+                                            <span className="text-xs text-muted shrink-0">{formatRelativeTime(item.loginTime)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </section>
             </div>
-            <CameraModal
-                isOpen={showCameraModal}
-                onClose={() => setShowCameraModal(false)}
-                onCapture={handleCameraCapture}
-            />
         </div>
     );
-};
-
-export default Settings;
+}

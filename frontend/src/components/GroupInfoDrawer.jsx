@@ -1,267 +1,265 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { API_BASE_URL } from '../config/api';
-import { FiX, FiUsers, FiUserPlus, FiLogOut, FiCamera } from 'react-icons/fi';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { FiUserPlus, FiUserMinus, FiLogOut, FiTrash2, FiCamera, FiCheck } from 'react-icons/fi';
+import { apiFetch } from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import Modal from './ui/Modal';
+import Avatar from './ui/Avatar';
+import Button from './ui/Button';
 import AddMemberModal from './AddMemberModal';
-import './GroupInfoDrawer.css';
+import { Spinner } from './ui/Feedback';
 
-const GroupInfoDrawer = ({ isOpen, onClose, conversationId, onGroupUpdated }) => {
-    const [groupInfo, setGroupInfo] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [showAddMemberModal, setShowAddMemberModal] = useState(false);
-    const [uploadingPhoto, setUploadingPhoto] = useState(false);
-    const fileInputRef = useRef(null);
-    const currentUserId = JSON.parse(localStorage.getItem('user'))?.id;
+export default function GroupInfoDrawer({ conversationId, onClose, onChanged, onLeftOrDeleted }) {
+    const { user } = useAuth();
+    const toast = useToast();
+    const fileRef = useRef(null);
 
-    useEffect(() => {
-        if (isOpen && conversationId) {
-            fetchGroupInfo();
-        }
-    }, [isOpen, conversationId]);
+    const [group, setGroup] = useState(null);
+    const [nameInput, setNameInput] = useState('');
+    const [loading, setLoading] = useState(true);
+    const [savingName, setSavingName] = useState(false);
+    const [uploadingIcon, setUploadingIcon] = useState(false);
+    const [showAdd, setShowAdd] = useState(false);
 
-    const fetchGroupInfo = async () => {
-        if (!conversationId) {
-            console.error('No conversationId provided to GroupInfoDrawer');
-            return;
-        }
-
+    const loadGroup = useCallback(async () => {
         setLoading(true);
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/groups/${conversationId}`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setGroupInfo(data);
-                // Notify parent component of updated group info
-                if (onGroupUpdated) {
-                    onGroupUpdated(data);
-                }
-            }
+            const data = await apiFetch(`/groups/${conversationId}`);
+            setGroup(data);
+            setNameInput(data.groupName || '');
         } catch (err) {
-            console.error('Failed to fetch group info:', err);
+            toast.error(err.message || 'Could not load group details');
+            onClose?.();
         } finally {
             setLoading(false);
         }
-    };
+    }, [conversationId, onClose, toast]);
 
-    const handleLeaveGroup = async () => {
-        if (!confirm('Are you sure you want to leave this group?')) return;
+    useEffect(() => {
+        loadGroup();
+    }, [loadGroup]);
 
+    const myMembership = group?.members?.find((m) => m.userId === user?.id);
+    const isAdmin = myMembership?.role === 'admin';
+
+    const handleSaveName = async () => {
+        if (!nameInput.trim() || nameInput.trim() === group.groupName) return;
+        setSavingName(true);
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/groups/${conversationId}/leave`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                alert('Left group successfully');
-                onClose();
-                window.location.reload(); // Refresh to update chat list
-            }
-        } catch (err) {
-            console.error('Failed to leave group:', err);
-            alert('Failed to leave group');
-        }
-    };
-
-    const handleDeleteGroup = async () => {
-        if (!confirm('Are you sure you want to delete this group? This action cannot be undone.')) return;
-
-        try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`${API_BASE_URL}/groups/${conversationId}`, {
-                method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (res.ok) {
-                alert('Group deleted successfully');
-                onClose();
-                window.location.reload(); // Refresh to update chat list
-            } else {
-                const data = await res.json();
-                alert(data.error || 'Failed to delete group');
-            }
-        } catch (err) {
-            console.error('Failed to delete group:', err);
-            alert('Failed to delete group');
-        }
-    };
-
-    const handleAddMembers = () => {
-        setShowAddMemberModal(true);
-    };
-
-    const handleMembersAdded = () => {
-        // Refresh group info after adding members
-        fetchGroupInfo();
-    };
-
-    const handlePhotoUpload = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        // Validate file type
-        if (!file.type.startsWith('image/')) {
-            alert('Please select an image file');
-            return;
-        }
-
-        // Validate file size (max 5MB)
-        if (file.size > 5 * 1024 * 1024) {
-            alert('Image size should be less than 5MB');
-            return;
-        }
-
-        setUploadingPhoto(true);
-        try {
-            const token = localStorage.getItem('token');
-
-            // Upload to Cloudinary
-            const formData = new FormData();
-            formData.append('file', file);
-
-            const uploadRes = await fetch(`${API_BASE_URL}/chat/upload`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` },
-                body: formData
-            });
-
-            if (!uploadRes.ok) {
-                throw new Error('Failed to upload image');
-            }
-
-            const uploadData = await uploadRes.json();
-
-            // Update group info with new photo
-            const updateRes = await fetch(`${API_BASE_URL}/groups/${conversationId}`, {
+            const res = await apiFetch(`/groups/${conversationId}`, {
                 method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    groupIcon: uploadData.url
-                })
+                body: { groupName: nameInput.trim() }
             });
-
-            if (updateRes.ok) {
-                // Refresh group info to show new photo
-                await fetchGroupInfo();
-                // Also reload the page to update chat list
-                window.location.reload();
-            } else {
-                const data = await updateRes.json();
-                alert(data.error || 'Failed to update group photo');
-            }
+            setGroup((g) => ({ ...g, groupName: res.conversation.groupName }));
+            toast.success('Group name updated');
+            onChanged?.();
         } catch (err) {
-            console.error('Photo upload error:', err);
-            alert('Failed to upload photo');
+            toast.error(err.message || 'Could not update name');
         } finally {
-            setUploadingPhoto(false);
+            setSavingName(false);
         }
     };
 
-    const isAdmin = groupInfo?.members?.find(m => m.userId === currentUserId)?.role === 'admin';
+    const handleIconUpload = async (file) => {
+        if (!file) return;
+        setUploadingIcon(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const uploadRes = await apiFetch('/chat/upload', { method: 'POST', body: fd });
+            const res = await apiFetch(`/groups/${conversationId}`, {
+                method: 'PUT',
+                body: { groupIcon: uploadRes.url }
+            });
+            setGroup((g) => ({ ...g, groupIcon: res.conversation.groupIcon }));
+            toast.success('Group photo updated');
+            onChanged?.();
+        } catch (err) {
+            toast.error(err.message || 'Could not upload photo');
+        } finally {
+            setUploadingIcon(false);
+        }
+    };
 
-    if (!isOpen) return null;
+    const handleRemoveMember = async (member) => {
+        const ok = await toast.confirm({
+            title: `Remove @${member.user?.username}?`,
+            message: 'They will no longer receive messages in this group.',
+            confirmLabel: 'Remove',
+            danger: true
+        });
+        if (!ok) return;
+        try {
+            await apiFetch(`/groups/${conversationId}/members/${member.userId}`, { method: 'DELETE' });
+            toast.success('Member removed');
+            loadGroup();
+            onChanged?.();
+        } catch (err) {
+            toast.error(err.message || 'Could not remove member');
+        }
+    };
+
+    const handleLeave = async () => {
+        const ok = await toast.confirm({
+            title: 'Leave group?',
+            message: 'You will stop receiving messages from this group.',
+            confirmLabel: 'Leave',
+            danger: true
+        });
+        if (!ok) return;
+        try {
+            await apiFetch(`/groups/${conversationId}/leave`, { method: 'POST' });
+            toast.success('You left the group');
+            onLeftOrDeleted?.();
+            onClose?.();
+        } catch (err) {
+            toast.error(err.message || 'Could not leave group');
+        }
+    };
+
+    const handleDelete = async () => {
+        const ok = await toast.confirm({
+            title: 'Delete group permanently?',
+            message: 'All messages and members in this group will be deleted for everyone.',
+            confirmLabel: 'Delete group',
+            danger: true
+        });
+        if (!ok) return;
+        try {
+            await apiFetch(`/groups/${conversationId}`, { method: 'DELETE' });
+            toast.success('Group deleted');
+            onLeftOrDeleted?.();
+            onClose?.();
+        } catch (err) {
+            toast.error(err.message || 'Could not delete group');
+        }
+    };
 
     return (
-        <>
-            <div className="drawer-overlay" onClick={onClose}></div>
-            <div className={`group-info-drawer ${isOpen ? 'open' : ''}`}>
-                <div className="drawer-header">
-                    <h2>Group Info</h2>
-                    <FiX className="close-icon" onClick={onClose} />
-                </div>
-
-                {loading ? (
-                    <div className="drawer-loading">Loading...</div>
-                ) : groupInfo ? (
-                    <div className="drawer-content">
-                        <div className="group-header-section">
-                            <div className="group-icon-large" onClick={isAdmin ? () => fileInputRef.current?.click() : undefined} style={{ cursor: isAdmin ? 'pointer' : 'default', position: 'relative' }}>
-                                {groupInfo.groupIcon ? (
-                                    <img src={groupInfo.groupIcon} alt={groupInfo.groupName} />
-                                ) : (
-                                    <FiUsers size={48} />
-                                )}
-                                {isAdmin && (
-                                    <div className="photo-upload-overlay">
-                                        <FiCamera size={24} />
-                                    </div>
-                                )}
-                            </div>
+        <Modal open onClose={onClose} title="Group Info" maxWidth="max-w-md">
+            {loading || !group ? (
+                <Spinner size="sm" />
+            ) : (
+                <div className="space-y-6">
+                    {/* Header / Icon */}
+                    <div className="flex flex-col items-center gap-3">
+                        <div className="relative">
+                            <Avatar src={group.groupIcon} name={group.groupName} size="xl" />
                             {isAdmin && (
-                                <input
-                                    type="file"
-                                    ref={fileInputRef}
-                                    style={{ display: 'none' }}
-                                    accept="image/*"
-                                    onChange={handlePhotoUpload}
-                                />
-                            )}
-                            <h3 className="group-name-large">{groupInfo.groupName}</h3>
-                            <p className="group-member-count">{groupInfo.memberCount} members</p>
-                            {uploadingPhoto && <p className="uploading-text">Uploading photo...</p>}
-                        </div>
-
-                        <div className="members-section">
-                            <div className="section-title">
-                                <span>Members</span>
-                                {isAdmin && (
-                                    <button className="add-member-btn" onClick={handleAddMembers}>
-                                        <FiUserPlus /> Add
+                                <>
+                                    <button
+                                        type="button"
+                                        disabled={uploadingIcon}
+                                        onClick={() => fileRef.current?.click()}
+                                        aria-label="Change group photo"
+                                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center ring-2 ring-surface hover:bg-accent-hover transition"
+                                    >
+                                        <FiCamera className="w-4 h-4" />
                                     </button>
-                                )}
-                            </div>
-
-                            <div className="members-list">
-                                {groupInfo.members?.map(member => (
-                                    <div key={member.userId} className="member-item">
-                                        <div className="member-avatar">
-                                            {member.user?.profilePic ? (
-                                                <img src={member.user.profilePic} alt={member.user.username} />
-                                            ) : (
-                                                <FiUsers />
-                                            )}
-                                        </div>
-                                        <div className="member-info">
-                                            <div className="member-name">{member.user?.username}</div>
-                                            {member.role === 'admin' && (
-                                                <span className="admin-badge">Admin</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                                    <input
+                                        ref={fileRef}
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                            handleIconUpload(e.target.files?.[0]);
+                                            e.target.value = '';
+                                        }}
+                                    />
+                                </>
+                            )}
                         </div>
 
-                        <div className="actions-section">
-                            <button className="leave-group-btn" onClick={handleLeaveGroup}>
-                                <FiLogOut /> Leave Group
-                            </button>
+                        {isAdmin ? (
+                            <div className="flex items-center gap-2 w-full max-w-xs">
+                                <input
+                                    type="text"
+                                    value={nameInput}
+                                    onChange={(e) => setNameInput(e.target.value)}
+                                    maxLength={100}
+                                    className="flex-1 px-3 py-1.5 rounded-xl bg-subtle text-ink text-sm font-semibold text-center outline-none focus:ring-2 focus:ring-accent"
+                                />
+                                <Button
+                                    size="sm"
+                                    loading={savingName}
+                                    disabled={!nameInput.trim() || nameInput.trim() === group.groupName}
+                                    onClick={handleSaveName}
+                                    aria-label="Save group name"
+                                >
+                                    <FiCheck className="w-4 h-4" />
+                                </Button>
+                            </div>
+                        ) : (
+                            <h3 className="text-lg font-bold text-ink">{group.groupName}</h3>
+                        )}
+                        <p className="text-xs text-muted">{group.memberCount} members</p>
+                    </div>
+
+                    {/* Members */}
+                    <div>
+                        <div className="flex items-center justify-between mb-2.5">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-muted">Members</h4>
                             {isAdmin && (
-                                <button className="delete-group-btn" onClick={handleDeleteGroup}>
-                                    Delete Group
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAdd(true)}
+                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
+                                >
+                                    <FiUserPlus className="w-3.5 h-3.5" /> Add
                                 </button>
                             )}
                         </div>
+
+                        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                            {group.members.map((m) => (
+                                <div key={m.userId} className="flex items-center gap-3 p-2 rounded-2xl bg-subtle/50">
+                                    <Avatar src={m.user?.profilePic} name={m.user?.fullname || m.user?.username} size="sm" />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold text-ink truncate">
+                                            @{m.user?.username} {m.userId === user?.id && <span className="text-muted font-normal">(You)</span>}
+                                        </p>
+                                        <p className="text-[11px] font-medium text-muted capitalize">{m.role}</p>
+                                    </div>
+                                    {isAdmin && m.userId !== user?.id && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemoveMember(m)}
+                                            aria-label={`Remove ${m.user?.username}`}
+                                            className="p-2 rounded-xl text-muted hover:text-danger hover:bg-rose-soft/60 transition"
+                                        >
+                                            <FiUserMinus className="w-4 h-4" />
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
                     </div>
-                ) : (
-                    <div className="drawer-error">Failed to load group info</div>
-                )}
-            </div>
 
-            <AddMemberModal
-                isOpen={showAddMemberModal}
-                onClose={() => setShowAddMemberModal(false)}
-                conversationId={conversationId}
-                existingMemberIds={groupInfo?.members?.map(m => m.userId) || []}
-                onMembersAdded={handleMembersAdded}
-            />
-        </>
+                    {/* Danger actions */}
+                    <div className="pt-3 border-t border-line flex flex-col gap-2">
+                        <Button variant="outline" onClick={handleLeave} className="w-full">
+                            <FiLogOut className="w-4 h-4" /> Leave group
+                        </Button>
+                        {isAdmin && (
+                            <Button variant="danger" onClick={handleDelete} className="w-full">
+                                <FiTrash2 className="w-4 h-4" /> Delete group
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {showAdd && group && (
+                <AddMemberModal
+                    conversationId={conversationId}
+                    existingMemberIds={group.members.map((m) => m.userId)}
+                    onClose={() => setShowAdd(false)}
+                    onAdded={() => {
+                        loadGroup();
+                        onChanged?.();
+                    }}
+                />
+            )}
+        </Modal>
     );
-};
-
-export default GroupInfoDrawer;
+}

@@ -1,295 +1,219 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, BarChart, Bar } from 'recharts';
-import LoadingSpinner from '../components/LoadingSpinner';
-import { API_BASE_URL } from '../config/api';
-import './Analytics.css';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+    ResponsiveContainer,
+    AreaChart,
+    Area,
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip
+} from 'recharts';
+import { FiEye, FiHeart, FiMessageCircle, FiSend, FiTrendingUp, FiGrid } from 'react-icons/fi';
+import { apiFetch, formatCount, getMediaUrl } from '../config/api';
+import { useTheme } from '../context/ThemeContext';
+import { Spinner, EmptyState } from '../components/ui/Feedback';
+import Button from '../components/ui/Button';
 
-const Analytics = () => {
-    const navigate = useNavigate();
-    const [loading, setLoading] = useState(true);
-    const [analyticsData, setAnalyticsData] = useState({
-        summary: {
-            totalLikes: 0,
-            totalComments: 0,
-            totalViews: 0,
-            totalPosts: 0
-        },
-        dailyData: []
-    });
+const RANGES = [
+    [7, '7 days'],
+    [14, '14 days'],
+    [30, '30 days']
+];
+
+export default function Analytics() {
+    const { isDark } = useTheme();
     const [days, setDays] = useState(7);
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
 
-    useEffect(() => {
-        fetchAnalytics();
-    }, [days]);
-
-    const fetchAnalytics = async () => {
+    const load = () => {
         setLoading(true);
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_BASE_URL}/analytics/posts?days=${days}`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                setAnalyticsData(data);
-            } else {
-                console.error('Failed to fetch analytics');
-                // Set empty data on error
-                setAnalyticsData({
-                    summary: { totalLikes: 0, totalComments: 0, totalViews: 0, totalPosts: 0 },
-                    dailyData: []
-                });
-            }
-        } catch (err) {
-            console.error('Error fetching analytics:', err);
-            setAnalyticsData({
-                summary: { totalLikes: 0, totalComments: 0, totalViews: 0, totalPosts: 0 },
-                dailyData: []
-            });
-        } finally {
-            setLoading(false);
-        }
+        setError('');
+        apiFetch(`/analytics/posts?days=${days}`)
+            .then((res) => setData(res))
+            .catch((err) => setError(err.message || 'Could not load analytics'))
+            .finally(() => setLoading(false));
     };
 
-    // Memoize chart data to avoid unnecessary recalculations
-    const chartData = useMemo(() => {
-        const allDays = [];
-        const today = new Date();
+    useEffect(() => {
+        load();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [days]);
 
-        for (let i = days - 1; i >= 0; i--) {
-            const date = new Date(today);
-            date.setDate(date.getDate() - i);
-            const dateStr = date.toISOString().split('T')[0];
+    const gridStroke = isDark ? '#272b35' : '#e6e4dc';
+    const tickColor = isDark ? '#9ca3af' : '#68665f';
+    const tooltipStyle = {
+        backgroundColor: isDark ? '#191c23' : '#ffffff',
+        border: `1px solid ${gridStroke}`,
+        borderRadius: 12,
+        color: isDark ? '#f3f4f6' : '#141413',
+        fontSize: 12
+    };
 
-            // Format day name based on range
-            let dayName;
-            if (days === 7) {
-                // Show full day names for 7-day view
-                dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
-            } else {
-                // Show date for 30-day view
-                dayName = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-            }
+    const summary = data?.summary || {};
+    const dailyData = (data?.dailyData || []).map((d) => ({
+        ...d,
+        label: new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    }));
 
-            // Find data for this date
-            const dayData = analyticsData.dailyData.find(item => item.date === dateStr);
-
-            allDays.push({
-                name: dayName,
-                date: dateStr,
-                likes: dayData ? dayData.likes : 0,
-                comments: dayData ? dayData.comments : 0,
-                shares: dayData ? dayData.shares : 0,
-                engagement: dayData ? (dayData.likes + dayData.comments) : 0
-            });
-        }
-
-        return allDays;
-    }, [analyticsData.dailyData, days]);
-
-    // Calculate max values for Y-axis domain
-    const maxLikes = useMemo(() => Math.max(...chartData.map(d => d.likes), 1), [chartData]);
-    const maxComments = useMemo(() => Math.max(...chartData.map(d => d.comments), 1), [chartData]);
-    const maxEngagement = useMemo(() => Math.max(...chartData.map(d => d.engagement), 1), [chartData]);
-
-    // Calculate average engagement
-    const avgEngagement = useMemo(() => {
-        if (analyticsData.summary.totalPosts > 0) {
-            return ((analyticsData.summary.totalLikes + analyticsData.summary.totalComments) / analyticsData.summary.totalPosts).toFixed(1);
-        }
-        return '0';
-    }, [analyticsData.summary]);
-
-    if (loading) {
-        return (
-            <div className="analytics-loading">
-                <LoadingSpinner />
-            </div>
-        );
-    }
+    const statCards = [
+        { label: 'Total Views', value: summary.totalViews, icon: FiEye, tone: 'bg-sky-500/10 text-sky-500' },
+        { label: 'Likes', value: summary.totalLikes, icon: FiHeart, tone: 'bg-rose-500/10 text-rose-500' },
+        { label: 'Comments', value: summary.totalComments, icon: FiMessageCircle, tone: 'bg-indigo-500/10 text-indigo-500' },
+        { label: 'Shares', value: summary.totalShares, icon: FiSend, tone: 'bg-emerald-500/10 text-emerald-500' },
+        { label: 'Engagement', value: `${summary.engagementRate || 0}%`, icon: FiTrendingUp, tone: 'bg-amber-500/10 text-amber-500', raw: true },
+        { label: 'Posts', value: summary.totalPosts, icon: FiGrid, tone: 'bg-violet-500/10 text-violet-500' }
+    ];
 
     return (
-        <div className="analytics-container">
-            <div className="analytics-header">
-                <div className="analytics-title-row">
-                    <button className="back-arrow" onClick={() => navigate('/settings')} aria-label="Back to Settings">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M19 12H5M12 19l-7-7 7-7" />
-                        </svg>
-                    </button>
-                    <h1 className="analytics-title">Creator Dashboard</h1>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-12 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h1 className="font-display text-2xl font-bold tracking-tight">Creator Analytics</h1>
+                    <p className="text-sm text-muted">Track real reach, engagement, and top-performing content</p>
                 </div>
-                <p className="analytics-subtitle">Track your performance over the last {days} days</p>
-                <div className="time-range-selector">
-                    <button
-                        className={`range-btn ${days === 7 ? 'active' : ''}`}
-                        onClick={() => setDays(7)}
-                        disabled={loading}
-                    >
-                        7 Days
-                    </button>
-                    <button
-                        className={`range-btn ${days === 30 ? 'active' : ''}`}
-                        onClick={() => setDays(30)}
-                        disabled={loading}
-                    >
-                        30 Days
-                    </button>
+                <div className="inline-flex p-1 rounded-xl bg-subtle border border-line self-start">
+                    {RANGES.map(([val, label]) => (
+                        <button
+                            key={val}
+                            type="button"
+                            onClick={() => setDays(val)}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                days === val ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
-            {/* Summary Statistics */}
-            <div className="stats-summary">
-                <div className="stat-item">
-                    <div className="stat-value">{analyticsData.summary.totalLikes.toLocaleString()}</div>
-                    <div className="stat-label">Total Likes</div>
+            {error && (
+                <div className="rounded-2xl bg-rose-soft border border-rose/25 px-4 py-3 text-sm text-rose flex items-center justify-between">
+                    <span>{error}</span>
+                    <Button size="sm" variant="outline" onClick={load}>Retry</Button>
                 </div>
-                <div className="stat-item">
-                    <div className="stat-value">{analyticsData.summary.totalComments.toLocaleString()}</div>
-                    <div className="stat-label">Total Comments</div>
-                </div>
-                <div className="stat-item">
-                    <div className="stat-value">{analyticsData.summary.totalPosts}</div>
-                    <div className="stat-label">Total Posts</div>
-                </div>
-                <div className="stat-item">
-                    <div className="stat-value">{avgEngagement}</div>
-                    <div className="stat-label">Avg Engagement</div>
-                </div>
-            </div>
+            )}
 
-            {/* Charts */}
-            {chartData.length > 0 ? (
-                <div className="analytics-grid">
-                    {/* Likes Chart */}
-                    <div className="analytics-card">
-                        <h3 className="card-title">Likes Over Time</h3>
-                        <div className="chart-container">
-                            <ResponsiveContainer width="100%" height={300}>
-                                <LineChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e0e0e0" />
-                                    <XAxis
-                                        dataKey="name"
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 12 }}
-                                        interval={days === 30 ? 4 : 0}
-                                    />
-                                    <YAxis
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 12 }}
-                                        domain={[0, maxLikes + 1]}
-                                    />
-                                    <Tooltip
-                                        contentStyle={{
-                                            backgroundColor: 'var(--sidebar-bg)',
-                                            border: '1px solid var(--border-color)',
-                                            borderRadius: '8px'
-                                        }}
-                                    />
-                                    <Line
-                                        type="monotone"
-                                        dataKey="likes"
-                                        stroke="#0095f6"
-                                        strokeWidth={2}
-                                        dot={{ fill: '#0095f6', r: 3 }}
-                                        activeDot={{ r: 5 }}
-                                    />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-
-                    {/* Comments Chart */}
-                    <div className="analytics-card">
-                        <h3 className="card-title">Comments Over Time</h3>
-                        <div className="chart-container">
-                            <ResponsiveContainer width="100%" height={300}>
-                                <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e0e0e0" />
-                                    <XAxis
-                                        dataKey="name"
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 12 }}
-                                        interval={days === 30 ? 4 : 0}
-                                    />
-                                    <YAxis
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 12 }}
-                                        domain={[0, maxComments + 1]}
-                                    />
-                                    <Tooltip
-                                        contentStyle={{
-                                            backgroundColor: 'var(--sidebar-bg)',
-                                            border: '1px solid var(--border-color)',
-                                            borderRadius: '8px'
-                                        }}
-                                    />
-                                    <Area
-                                        type="monotone"
-                                        dataKey="comments"
-                                        stroke="#00c676"
-                                        fill="#00c676"
-                                        fillOpacity={0.2}
-                                        strokeWidth={2}
-                                    />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-
-                    {/* Engagement Chart */}
-                    <div className="analytics-card">
-                        <h3 className="card-title">Daily Engagement</h3>
-                        <div className="chart-container">
-                            <ResponsiveContainer width="100%" height={300}>
-                                <BarChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e0e0e0" />
-                                    <XAxis
-                                        dataKey="name"
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 12 }}
-                                        interval={days === 30 ? 4 : 0}
-                                    />
-                                    <YAxis
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 12 }}
-                                        domain={[0, maxEngagement + 1]}
-                                    />
-                                    <Tooltip
-                                        contentStyle={{
-                                            backgroundColor: 'var(--sidebar-bg)',
-                                            border: '1px solid var(--border-color)',
-                                            borderRadius: '8px'
-                                        }}
-                                    />
-                                    <Bar
-                                        dataKey="engagement"
-                                        fill="#ff4081"
-                                        radius={[6, 6, 0, 0]}
-                                        maxBarSize={40}
-                                    />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-                </div>
+            {loading ? (
+                <Spinner label="Crunching your stats..." />
+            ) : !summary.totalPosts && !error ? (
+                <EmptyState
+                    icon={<FiTrendingUp />}
+                    title="No analytics data yet"
+                    description="Publish a post or reel to start tracking real views, likes, comments, and shares."
+                />
             ) : (
-                <div className="no-data">
-                    <p>No analytics data available yet. Start posting to see your insights!</p>
-                </div>
+                <>
+                    {/* KPI Cards */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                        {statCards.map((card) => {
+                            const Icon = card.icon;
+                            return (
+                                <div key={card.label} className="rounded-3xl bg-surface border border-line p-4 card-shadow">
+                                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-3 ${card.tone}`}>
+                                        <Icon className="w-4 h-4" />
+                                    </div>
+                                    <p className="font-display text-xl font-bold text-ink">
+                                        {card.raw ? card.value : formatCount(card.value || 0)}
+                                    </p>
+                                    <p className="text-xs text-muted mt-0.5">{card.label}</p>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* Charts */}
+                    <div className="grid lg:grid-cols-2 gap-5">
+                        <div className="rounded-3xl bg-surface border border-line p-5 card-shadow">
+                            <h2 className="text-sm font-bold text-ink mb-4">Daily Views & Likes</h2>
+                            <div className="h-64">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <AreaChart data={dailyData}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                                        <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} />
+                                        <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
+                                        <Tooltip contentStyle={tooltipStyle} />
+                                        <Area type="monotone" dataKey="views" stroke="#6366f1" fill="#6366f1" fillOpacity={0.18} strokeWidth={2} />
+                                        <Area type="monotone" dataKey="likes" stroke="#e11d48" fill="#e11d48" fillOpacity={0.15} strokeWidth={2} />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+
+                        <div className="rounded-3xl bg-surface border border-line p-5 card-shadow">
+                            <h2 className="text-sm font-bold text-ink mb-4">Comments & Shares</h2>
+                            <div className="h-64">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={dailyData}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                                        <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} />
+                                        <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
+                                        <Tooltip contentStyle={tooltipStyle} />
+                                        <Bar dataKey="comments" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                                        <Bar dataKey="shares" fill="#10b981" radius={[6, 6, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Top Posts Table */}
+                    {data?.topPosts?.length > 0 && (
+                        <div className="rounded-3xl bg-surface border border-line overflow-hidden card-shadow">
+                            <div className="px-5 py-4 border-b border-line">
+                                <h2 className="text-sm font-bold text-ink">Top Performing Posts</h2>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-subtle/60 text-xs font-semibold text-muted uppercase tracking-wider">
+                                        <tr>
+                                            <th className="px-5 py-3">Post</th>
+                                            <th className="px-4 py-3">Category</th>
+                                            <th className="px-4 py-3 text-right">Views</th>
+                                            <th className="px-4 py-3 text-right">Likes</th>
+                                            <th className="px-4 py-3 text-right">Comments</th>
+                                            <th className="px-5 py-3 text-right">Shares</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-line">
+                                        {data.topPosts.map((p) => {
+                                            const thumb = getMediaUrl(p.mediaUrl);
+                                            return (
+                                                <tr key={p.id} className="hover:bg-subtle/40 transition">
+                                                    <td className="px-5 py-3">
+                                                        <Link to={`/post/${p.id}`} className="flex items-center gap-3 min-w-[200px]">
+                                                            {thumb && p.mediaType === 'image' ? (
+                                                                <img src={thumb} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0 border border-line" />
+                                                            ) : (
+                                                                <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0 text-xs font-bold uppercase">
+                                                                    {p.category.slice(0, 2)}
+                                                                </div>
+                                                            )}
+                                                            <span className="font-medium text-ink truncate max-w-[260px]">
+                                                                {p.caption}
+                                                            </span>
+                                                        </Link>
+                                                    </td>
+                                                    <td className="px-4 py-3 capitalize text-muted">{p.category}</td>
+                                                    <td className="px-4 py-3 text-right font-semibold">{formatCount(p.viewsCount)}</td>
+                                                    <td className="px-4 py-3 text-right font-semibold text-rose">{formatCount(p.likesCount)}</td>
+                                                    <td className="px-4 py-3 text-right font-semibold">{formatCount(p.commentsCount)}</td>
+                                                    <td className="px-5 py-3 text-right font-semibold text-success">{formatCount(p.sharesCount)}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+                </>
             )}
         </div>
     );
-};
-
-export default Analytics;
+}

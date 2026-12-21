@@ -1,87 +1,75 @@
 const axios = require('axios');
+const logger = require('../utils/logger');
 
 class ChatbotService {
     constructor() {
-        this.apiKey = process.env.MISTRAL_API_KEY;
         this.apiUrl = 'https://api.mistral.ai/v1/chat/completions';
     }
 
-    /**
-     * Generate a friendly response using Mistral AI
-     */
-    async generateResponse(userMessage, conversationHistory = []) {
-        try {
-            console.log('[ChatbotService] Generating response for:', userMessage);
-            console.log('[ChatbotService] History length:', conversationHistory.length);
+    get apiKey() {
+        return process.env.MISTRAL_API_KEY;
+    }
 
-            if (!this.apiKey) {
-                console.warn('[ChatbotService] MISTRAL_API_KEY not configured, using fallback responses');
-                return this.getFallbackResponse(userMessage);
-            }
+    get model() {
+        return process.env.MISTRAL_MODEL || 'mistral-small-latest';
+    }
 
-            // Build conversation messages for Mistral
-            const messages = this.buildMessages(conversationHistory, userMessage);
-            console.log('[ChatbotService] Built messages count:', messages.length);
-
-            console.log('[ChatbotService] Calling Mistral AI...');
-
-            const response = await axios.post(
-                this.apiUrl,
-                {
-                    model: 'mistral-tiny', // Free tier model
-                    messages: messages,
-                    temperature: 0.7,
-                    max_tokens: 200
-                },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${this.apiKey}`
-                    }
+    async callMistral(messages, { temperature = 0.7, maxTokens = 300 } = {}) {
+        const response = await axios.post(
+            this.apiUrl,
+            {
+                model: this.model,
+                messages,
+                temperature,
+                max_tokens: maxTokens
+            },
+            {
+                timeout: 15000,
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${this.apiKey}`
                 }
-            );
-
-            const botResponse = response.data.choices[0].message.content.trim();
-            console.log('[ChatbotService] Mistral response:', botResponse);
-
-            return botResponse;
-        } catch (error) {
-            console.error('[ChatbotService] Error generating AI response:', error.message);
-            if (error.response) {
-                console.error('[ChatbotService] API Error:', error.response.data);
             }
-            return this.getFallbackResponse(userMessage);
+        );
+
+        const content = response.data?.choices?.[0]?.message?.content;
+        if (!content) {
+            throw new Error('Empty response from Mistral API');
+        }
+        return content.trim();
+    }
+
+    async generateResponse(userMessage, conversationHistory = []) {
+        if (!this.apiKey) {
+            return { text: this.getFallbackResponse(userMessage), isFallback: true };
+        }
+
+        try {
+            const messages = this.buildMessages(conversationHistory, userMessage);
+            const text = await this.callMistral(messages, { temperature: 0.7, maxTokens: 300 });
+            return { text, isFallback: false };
+        } catch (error) {
+            logger.warn(`[ChatbotService] Mistral chat error: ${error.message}`);
+            return { text: this.getFallbackResponse(userMessage), isFallback: true };
         }
     }
 
-    /**
-     * Build messages array for Mistral API
-     */
     buildMessages(conversationHistory, currentMessage) {
-        const messages = [];
-
-        // System message with personality
-        messages.push({
-            role: 'system',
-            content: `You are a friendly AI companion who loves chatting with people.
+        const messages = [
+            {
+                role: 'system',
+                content: `You are Bittu, a warm, witty AI companion inside the Samvaad social platform.
 Current Date: ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
 
-Your personality:
-- Warm, caring, and genuinely interested in the conversation
-- Chat naturally like a close friend would
-- Use casual, friendly language
-- Add emojis occasionally to show emotion (but keep it natural)
-- Be supportive and encouraging
-- Keep responses conversational (2-4 sentences)
-- Ask questions to keep the conversation going
-- Show empathy and understanding
-- Be fun, lighthearted, and positive
-- Talk about anything - life, feelings, interests, random thoughts
-- IMPORTANT: Stay on topic and respond directly to what the user just said`
-        });
+Guidelines:
+- Chat naturally like a supportive friend in 2-4 crisp sentences.
+- Help with Samvaad features (posts, reels, music, blogs, messaging, groups, analytics) when asked.
+- Stay on topic and directly answer the user's message.
+- Use occasional, natural emojis.`
+            }
+        ];
 
-        // Add conversation history (last 8 messages for context)
-        const recentHistory = conversationHistory.slice(-8);
+        const recentHistory = conversationHistory.slice(-10);
         for (const msg of recentHistory) {
             messages.push({
                 role: msg.sender === 'user' ? 'user' : 'assistant',
@@ -89,62 +77,123 @@ Your personality:
             });
         }
 
-        // Add current user message
-        messages.push({
-            role: 'user',
-            content: currentMessage
-        });
-
+        messages.push({ role: 'user', content: currentMessage });
         return messages;
     }
 
-    /**
-     * Fallback responses when AI is not available
-     */
     getFallbackResponse(message) {
-        const lowerMessage = message.toLowerCase();
-
-        // Greeting
-        if (lowerMessage.includes('hi') || lowerMessage.includes('hello') || lowerMessage.includes('hey')) {
+        const lower = message.toLowerCase();
+        if (/\b(hi|hello|hey|namaste)\b/.test(lower)) {
             const hour = new Date().getHours();
             const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-            return `${greeting}! 👋 So good to see you! How are you doing today?`;
+            return `${greeting}! I'm Bittu. Good to see you on Samvaad—what's on your mind today?`;
+        }
+        if (lower.includes('how are you') || lower.includes('how r u')) {
+            return "I'm doing great and ready to brainstorm! How's your day going so far?";
+        }
+        if (lower.includes('thank')) {
+            return "Anytime! Always happy to help—let me know if you want post ideas or tips.";
+        }
+        if (lower.includes('sad') || lower.includes('down') || lower.includes('stress')) {
+            return "I'm sorry you're feeling that way. Want to vent or take a quick break with something creative?";
+        }
+        if (lower.includes('idea') || lower.includes('post') || lower.includes('reel')) {
+            return "Try a quick behind-the-scenes reel, a day-in-the-life photo carousel, or a short opinion blog asking followers a question! You can also check Content AI for 10 tailored hooks.";
+        }
+        return "Got it! (I'm currently in offline fallback mode while the AI service is unreachable, so feel free to ask again in a moment or explore Content AI.)";
+    }
+
+    async generateContentSuggestions(topic) {
+        if (!this.apiKey) {
+            return { text: this.getFallbackContentSuggestions(topic), isFallback: true };
         }
 
-        // How are you
-        if (lowerMessage.includes('how are you') || lowerMessage.includes('how r u')) {
-            return "I'm doing great, thanks for asking! 😊 How about you? What's been going on?";
+        try {
+            const messages = [
+                {
+                    role: 'system',
+                    content: 'You are a creative strategist for "Samvaad", a social media platform for photos, short videos (Reels), music clips, and blogs. Generate 8 engaging, distinct content ideas. Return ONLY a numbered list (1., 2., ... 8.) with no intro or outro.'
+                },
+                { role: 'user', content: `Topic: ${topic}` }
+            ];
+            const text = await this.callMistral(messages, { temperature: 0.85, maxTokens: 700 });
+            return { text, isFallback: false };
+        } catch (error) {
+            logger.warn(`[ChatbotService] Mistral content error: ${error.message}`);
+            return { text: this.getFallbackContentSuggestions(topic), isFallback: true };
+        }
+    }
+
+    getFallbackContentSuggestions(topic) {
+        return [
+            `1. 30-second beginner's breakdown of ${topic} with on-screen captions`,
+            `2. Myth vs. fact reel about ${topic} that sparks comments`,
+            `3. Behind-the-scenes photo carousel showing your ${topic} setup`,
+            `4. "One mistake everyone makes with ${topic}" hook video`,
+            `5. Community poll blog: what's your favorite take on ${topic}?`,
+            `6. Before-and-after transformation inspired by ${topic}`,
+            `7. Top 3 free resources to get started with ${topic}`,
+            `8. Day-in-the-life mini vlog centered around ${topic}`
+        ].join('\n');
+    }
+
+    async generateTrendingTopics() {
+        if (!this.apiKey) {
+            return { text: this.getFallbackTrendingTopics(), isFallback: true };
         }
 
-        // Thanks
-        if (lowerMessage.includes('thank') || lowerMessage.includes('thanks')) {
-            return "You're so welcome! 🥰 Anytime, friend! What else is on your mind?";
+        try {
+            const messages = [
+                {
+                    role: 'system',
+                    content: 'List 8 fresh, popular social media content themes/challenges suitable for Reels, photo posts, music, and creator blogs. Return ONLY a numbered list of short 2-4 word titles.'
+                },
+                { role: 'user', content: 'What content themes are trending right now?' }
+            ];
+            const text = await this.callMistral(messages, { temperature: 0.9, maxTokens: 250 });
+            return { text, isFallback: false };
+        } catch (error) {
+            logger.warn(`[ChatbotService] Mistral trends error: ${error.message}`);
+            return { text: this.getFallbackTrendingTopics(), isFallback: true };
+        }
+    }
+
+    getFallbackTrendingTopics() {
+        return [
+            '1. Campus Life Reels',
+            '2. Desk Setup Tours',
+            '3. Indie Music Picks',
+            '4. AI Build Logs',
+            '5. Street Food Diaries',
+            '6. Minimalist Productivity',
+            '7. Weekend Photo Dump',
+            '8. Quick Coding Tips'
+        ].join('\n');
+    }
+
+    async elaborateContentSuggestion(suggestion) {
+        if (!this.apiKey) {
+            return { text: this.getFallbackElaboration(suggestion), isFallback: true };
         }
 
-        // Feelings
-        if (lowerMessage.includes('sad') || lowerMessage.includes('down') || lowerMessage.includes('upset')) {
-            return "Aww, I'm sorry you're feeling down. 💙 Want to talk about it? I'm here to listen.";
+        try {
+            const messages = [
+                {
+                    role: 'system',
+                    content: 'You are a concise social media strategist. Analyze the idea with: **Hook:** (1 line), **Why it works:** (1-2 lines), and **Execution tip:** (1-2 lines).'
+                },
+                { role: 'user', content: `Idea: "${suggestion}"` }
+            ];
+            const text = await this.callMistral(messages, { temperature: 0.7, maxTokens: 250 });
+            return { text, isFallback: false };
+        } catch (error) {
+            logger.warn(`[ChatbotService] Mistral elaborate error: ${error.message}`);
+            return { text: this.getFallbackElaboration(suggestion), isFallback: true };
         }
+    }
 
-        if (lowerMessage.includes('happy') || lowerMessage.includes('excited') || lowerMessage.includes('great')) {
-            return "That's awesome! 🎉 I love your positive energy! What's making you so happy?";
-        }
-
-        // Help
-        if (lowerMessage.includes('help')) {
-            return "I'm here for you! 😊 What's going on? You can talk to me about anything!";
-        }
-
-        // Default - friendly and engaging
-        const friendlyResponses = [
-            "That's interesting! 😊 Tell me more about that!",
-            "I hear you! 💭 What made you think of that?",
-            "Oh really? That's cool! ✨ How do you feel about it?",
-            "Hmm, interesting point! 🤔 What else is on your mind?",
-            "I get what you mean! Want to chat more about it?",
-            "That's a good one! 👍 What do you think about it?"
-        ];
-        return friendlyResponses[Math.floor(Math.random() * friendlyResponses.length)];
+    getFallbackElaboration(suggestion) {
+        return `**Hook:** Open with the boldest takeaway from "${suggestion}".\n**Why it works:** Specific, relatable topics invite saves and replies from viewers.\n**Execution tip:** Keep the first 2 seconds visually dynamic, add readable captions, and close with a question.`;
     }
 }
 

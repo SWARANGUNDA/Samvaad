@@ -1,397 +1,461 @@
 const express = require('express');
+const { Op } = require('sequelize');
 const router = express.Router();
-const { Post, User, Like, Comment, Notification, SavedPost, sequelize } = require('../models');
+
+const { Post, User, Like, Comment, Follow, SavedPost, sequelize } = require('../models');
 const { authenticateToken } = require('../middleware/auth');
+const { uploadLimiter } = require('../middleware/rateLimiter');
 const { sanitizeUploadParams } = require('../middleware/uploadSanitizer');
-const multer = require('multer');
-const path = require('path');
+const { createPostValidation, createCommentValidation } = require('../middleware/validation');
+const { asyncHandler } = require('../middleware/errorHandler');
+const { uploadPostMedia } = require('../config/cloudinary');
+const { extractUploadedUrl } = require('../utils/url');
+const { recordPostMetric } = require('../utils/analytics');
+const notificationService = require('../services/notificationService');
 
-const { storage } = require('../config/cloudinary');
-const upload = multer({ storage: storage });
+async function getFollowingIdSet(userId) {
+    const rows = await Follow.findAll({
+        where: { followerId: userId },
+        attributes: ['followingId']
+    });
+    return new Set(rows.map(r => r.followingId));
+}
 
-// Get all posts with optional category filter
-router.get('/', authenticateToken, async (req, res) => {
-    try {
-        const { category } = req.query;
-        const currentUserId = req.user.id;
-        let whereClause = {};
+async function canViewPost(post, viewerId) {
+    if (!post) return false;
+    if (post.userId === viewerId) return true;
+    const owner = post.User || await User.findByPk(post.userId, { attributes: ['id', 'isPrivate'] });
+    if (!owner) return false;
+    if (!owner.isPrivate) return true;
+    const follow = await Follow.findOne({
+        where: { followerId: viewerId, followingId: owner.id },
+        attributes: ['id']
+    });
+    return Boolean(follow);
+}
 
-        if (category && category !== 'For You') {
-            // Map frontend category names to backend enum values
-            const categoryMap = {
-                'Videos': 'video',
-                'Music': 'music',
-                'Blogs': 'blog',
-                'Sports': 'post', // Defaulting others to post for now
-                'Tech': 'post'
-            };
-            const mappedCategory = categoryMap[category] || 'post';
-            whereClause.category = mappedCategory;
+async function hydratePostStatuses(posts, viewerId) {
+    if (!posts.length) return [];
+    const postIds = posts.map(p => p.id);
+
+    const [likes, saves] = await Promise.all([
+        Like.findAll({ where: { postId: { [Op.in]: postIds }, userId: viewerId }, attributes: ['postId'] }),
+        SavedPost.findAll({ where: { postId: { [Op.in]: postIds }, userId: viewerId }, attributes: ['postId'] })
+    ]);
+
+    const likedSet = new Set(likes.map(l => l.postId));
+    const savedSet = new Set(saves.map(s => s.postId));
+
+    return posts.map(post => {
+        const json = post.toJSON ? post.toJSON() : post;
+        return {
+            ...json,
+            isLiked: likedSet.has(json.id),
+            isSaved: savedSet.has(json.id)
+        };
+    });
+}
+
+// Get feed / explore / reels posts (paginated, privacy-filtered, batched)
+router.get('/', authenticateToken, asyncHandler(async (req, res) => {
+    const { category, mediaType, page = 1, limit = 20, sort = 'recent' } = req.query;
+    const currentUserId = req.user.id;
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50);
+    const safePage = Math.max(parseInt(page, 10) || 1, 1);
+    const offset = (safePage - 1) * safeLimit;
+
+    const followingSet = await getFollowingIdSet(currentUserId);
+    const allowedPrivateOwnerIds = [currentUserId, ...followingSet];
+
+    const whereClause = {};
+    if (category && category !== 'For You' && category !== 'All') {
+        const categoryMap = {
+            Videos: 'video',
+            video: 'video',
+            Reels: 'video',
+            Music: 'music',
+            music: 'music',
+            Blogs: 'blog',
+            blog: 'blog',
+            Photos: 'post',
+            Posts: 'post',
+            post: 'post'
+        };
+        if (categoryMap[category]) {
+            whereClause.category = categoryMap[category];
         }
+    }
 
-        const posts = await Post.findAll({
-            where: whereClause,
-            include: [{
-                model: User,
-                attributes: ['id', 'username', 'profilePic', 'isPrivate']
-            }],
-            order: [['createdAt', 'DESC']]
-        });
+    if (mediaType && ['image', 'video', 'audio'].includes(mediaType)) {
+        whereClause.mediaType = mediaType;
+    }
 
-        // Filter posts based on privacy settings
-        const { Follow } = require('../models');
-        const filteredPosts = await Promise.all(posts.map(async (post) => {
-            const postUser = post.User;
+    const order = sort === 'popular'
+        ? [['likesCount', 'DESC'], ['createdAt', 'DESC']]
+        : [['createdAt', 'DESC']];
 
-            // If the post is from the current user, always include it
-            if (post.userId === currentUserId) {
-                return post;
+    const posts = await Post.findAll({
+        where: whereClause,
+        include: [{
+            model: User,
+            attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'],
+            where: {
+                [Op.or]: [
+                    { isPrivate: false },
+                    { id: { [Op.in]: allowedPrivateOwnerIds } }
+                ]
+            }
+        }],
+        order,
+        limit: safeLimit,
+        offset
+    });
+
+    const hydrated = await hydratePostStatuses(posts, currentUserId);
+    res.json(hydrated);
+}));
+
+// Dedicated reels endpoint (video posts only)
+router.get('/reels', authenticateToken, asyncHandler(async (req, res) => {
+    const currentUserId = req.user.id;
+    const safeLimit = Math.min(Math.max(parseInt(req.query.limit, 10) || 15, 1), 30);
+    const safePage = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const offset = (safePage - 1) * safeLimit;
+
+    const followingSet = await getFollowingIdSet(currentUserId);
+    const allowedPrivateOwnerIds = [currentUserId, ...followingSet];
+
+    const posts = await Post.findAll({
+        where: {
+            [Op.or]: [{ category: 'video' }, { mediaType: 'video' }],
+            mediaUrl: { [Op.ne]: null }
+        },
+        include: [{
+            model: User,
+            attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'],
+            where: {
+                [Op.or]: [
+                    { isPrivate: false },
+                    { id: { [Op.in]: allowedPrivateOwnerIds } }
+                ]
+            }
+        }],
+        order: [['createdAt', 'DESC']],
+        limit: safeLimit,
+        offset
+    });
+
+    res.json(await hydratePostStatuses(posts, currentUserId));
+}));
+
+// Create a new post
+router.post(
+    '/',
+    authenticateToken,
+    uploadLimiter,
+    uploadPostMedia.any(),
+    sanitizeUploadParams,
+    createPostValidation,
+    asyncHandler(async (req, res) => {
+        const transaction = await sequelize.transaction();
+        try {
+            const { caption = '', category = 'post', songTitle } = req.body;
+            const file = req.files && req.files.length > 0 ? req.files[0] : null;
+
+            if (category !== 'blog' && !file) {
+                await transaction.rollback();
+                return res.status(400).json({ error: 'Please attach a media file for this post type' });
             }
 
-            // If the user's account is private, check if current user is following
-            if (postUser.isPrivate) {
-                const isFollowing = await Follow.findOne({
-                    where: {
-                        followerId: currentUserId,
-                        followingId: post.userId
-                    }
-                });
+            if (category === 'blog' && !caption.trim() && !file) {
+                await transaction.rollback();
+                return res.status(400).json({ error: 'Please write something for your blog post' });
+            }
 
-                // Only include the post if the current user is following
-                if (!isFollowing) {
-                    return null;
+            let mediaUrl = null;
+            let mediaType = 'image';
+
+            if (file) {
+                mediaUrl = extractUploadedUrl(file);
+                if (!mediaUrl) {
+                    await transaction.rollback();
+                    return res.status(500).json({ error: 'Upload succeeded but no media URL was returned' });
+                }
+                if (file.mimetype.startsWith('video')) {
+                    mediaType = 'video';
+                } else if (file.mimetype.startsWith('audio')) {
+                    mediaType = 'audio';
                 }
             }
 
-            return post;
-        }));
+            const newPost = await Post.create({
+                userId: req.user.id,
+                mediaUrl,
+                caption: caption.trim() || null,
+                songTitle: category === 'music' && songTitle ? songTitle.trim() : null,
+                category,
+                mediaType: category === 'video' ? 'video' : (category === 'music' && file?.mimetype?.startsWith('audio') ? 'audio' : mediaType)
+            }, { transaction });
 
-        // Remove null entries (posts from private accounts that user doesn't follow)
-        const visiblePosts = filteredPosts.filter(post => post !== null);
+            await User.increment('postsCount', { where: { id: req.user.id }, transaction });
+            await transaction.commit();
 
-        // Check if current user liked or saved these posts
-        const postsWithStatus = await Promise.all(visiblePosts.map(async (post) => {
-            const like = await Like.findOne({
-                where: { postId: post.id, userId: currentUserId }
+            const fullPost = await Post.findByPk(newPost.id, {
+                include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'] }]
             });
-            const saved = await SavedPost.findOne({
-                where: { postId: post.id, userId: currentUserId }
+
+            res.status(201).json({
+                ...fullPost.toJSON(),
+                isLiked: false,
+                isSaved: false
             });
-            const postJSON = post.toJSON();
-            postJSON.isLiked = !!like;
-            postJSON.isSaved = !!saved;
-            return postJSON;
-        }));
-
-        res.json(postsWithStatus);
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Failed to fetch posts' });
-    }
-});
-
-// Create a new post
-router.post('/', authenticateToken, sanitizeUploadParams, (req, res, next) => {
-    console.log('Entering POST /api/posts');
-    upload.any()(req, res, (err) => {
-        if (err) {
-            console.error('Multer upload error:', err);
-            const statusCode = err.http_code || 500;
-            return res.status(statusCode).json({ error: 'File upload failed: ' + err.message });
-        }
-        console.log('Multer processing complete. Files:', req.files);
-        next();
-    });
-}, async (req, res) => {
-    const transaction = await sequelize.transaction();
-    try {
-        console.log('Processing post creation for user:', req.user.username);
-        const { caption, category } = req.body;
-
-        let mediaUrl = null;
-        let mediaType = 'image'; // Default
-
-        // Validation for non-blog posts
-        if (category !== 'blog' && (!req.files || req.files.length === 0)) {
-            console.error('No file uploaded for non-blog post');
+        } catch (err) {
             await transaction.rollback();
-            return res.status(400).json({ error: 'No file uploaded' });
+            throw err;
         }
+    })
+);
 
-        if (req.files && req.files.length > 0) {
-            const file = req.files[0];
-            mediaUrl = file.path;
-            console.log('File uploaded to:', mediaUrl);
-            mediaType = file.mimetype.startsWith('video') ? 'video' : 'image';
-        } else if (category === 'blog') {
-            mediaType = 'image'; // Blog posts treated as text-only but schema requires enum
-            // We can use a placeholder or just leave mediaUrl null if schema allows
-        }
+// Update post (owner only)
+router.put('/:id', authenticateToken, createPostValidation, asyncHandler(async (req, res) => {
+    const post = await Post.findByPk(Number(req.params.id), {
+        include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'] }]
+    });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (post.userId !== req.user.id) return res.status(403).json({ error: 'You can only edit your own posts' });
 
-        const newPost = await Post.create({
-            userId: req.user.id,
-            mediaUrl,
-            caption,
-            category: category || 'post',
-            mediaType: category === 'video' ? 'video' : mediaType
-        }, { transaction });
+    const { caption, songTitle } = req.body;
+    const updates = {};
+    if (caption !== undefined) updates.caption = caption.trim() || null;
+    if (songTitle !== undefined && post.category === 'music') updates.songTitle = songTitle.trim() || null;
 
-        await User.increment('postsCount', { where: { id: req.user.id }, transaction });
+    await post.update(updates);
+    const hydrated = await hydratePostStatuses([post], req.user.id);
+    res.json(hydrated[0]);
+}));
 
-        await transaction.commit();
-        console.log('Post created successfully:', newPost.id);
-
-        res.status(201).json(newPost);
-    } catch (err) {
-        await transaction.rollback();
-        console.error('Error in POST /api/posts:', err);
-        res.status(500).json({ error: 'Failed to create post: ' + err.message });
-    }
-});
-
-// Delete a post
-router.delete('/:id', authenticateToken, async (req, res) => {
+// Delete a post (owner only)
+router.delete('/:id', authenticateToken, asyncHandler(async (req, res) => {
     const transaction = await sequelize.transaction();
     try {
-        const postId = req.params.id;
-        const userId = req.user.id;
-
-        const post = await Post.findByPk(postId);
+        const post = await Post.findByPk(Number(req.params.id), { transaction });
         if (!post) {
             await transaction.rollback();
             return res.status(404).json({ error: 'Post not found' });
         }
-
-        if (post.userId !== userId) {
+        if (post.userId !== req.user.id) {
             await transaction.rollback();
-            return res.status(403).json({ error: 'Unauthorized' });
+            return res.status(403).json({ error: 'You can only delete your own posts' });
         }
 
         await post.destroy({ transaction });
-        await User.decrement('postsCount', { where: { id: userId }, transaction });
+        const owner = await User.findByPk(req.user.id, { transaction });
+        if (owner) {
+            await owner.update({ postsCount: Math.max(0, (owner.postsCount || 0) - 1) }, { transaction });
+        }
 
         await transaction.commit();
-
         res.json({ message: 'Post deleted successfully' });
     } catch (err) {
         await transaction.rollback();
-        console.error('Error deleting post:', err);
-        res.status(500).json({ error: 'Failed to delete post' });
+        throw err;
     }
-});
+}));
 
-// Get posts by user
-router.get('/user/:userId', authenticateToken, async (req, res) => {
-    try {
-        const { userId } = req.params;
-        const currentUserId = req.user.id;
+// Get posts by user (respects privacy, paginated)
+router.get('/user/:userId', authenticateToken, asyncHandler(async (req, res) => {
+    const targetUserId = Number(req.params.userId);
+    const targetUser = await User.findByPk(targetUserId, {
+        attributes: ['id', 'username', 'profilePic', 'isPrivate']
+    });
+    if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
-        // Get the user whose posts are being requested
-        const targetUser = await User.findByPk(userId, {
-            attributes: ['id', 'username', 'profilePic', 'isPrivate']
+    if (targetUser.isPrivate && targetUserId !== req.user.id) {
+        const isFollowing = await Follow.findOne({
+            where: { followerId: req.user.id, followingId: targetUserId }
         });
-
-        if (!targetUser) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        // If the account is private and the requester is not the owner
-        if (targetUser.isPrivate && currentUserId !== parseInt(userId)) {
-            // Check if the current user is following the target user
-            const { Follow } = require('../models');
-            const isFollowing = await Follow.findOne({
-                where: {
-                    followerId: currentUserId,
-                    followingId: userId
-                }
-            });
-
-            if (!isFollowing) {
-                // Return empty array for private accounts that user doesn't follow
-                return res.json([]);
-            }
-        }
-
-        // If we reach here, user has permission to view posts
-        const posts = await Post.findAll({
-            where: { userId },
-            include: [{
-                model: User,
-                attributes: ['username', 'profilePic']
-            }],
-            order: [['createdAt', 'DESC']]
-        });
-
-        // Check if current user liked or saved these posts
-        const postsWithStatus = await Promise.all(posts.map(async (post) => {
-            const like = await Like.findOne({
-                where: { postId: post.id, userId: currentUserId }
-            });
-            const saved = await SavedPost.findOne({
-                where: { postId: post.id, userId: currentUserId }
-            });
-            const postJSON = post.toJSON();
-            postJSON.isLiked = !!like;
-            postJSON.isSaved = !!saved;
-            return postJSON;
-        }));
-
-        res.json(postsWithStatus);
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Failed to fetch user posts' });
+        if (!isFollowing) return res.json([]);
     }
-});
+
+    const posts = await Post.findAll({
+        where: { userId: targetUserId },
+        include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'] }],
+        order: [['createdAt', 'DESC']]
+    });
+
+    res.json(await hydratePostStatuses(posts, req.user.id));
+}));
 
 // Get single post by ID
-router.get('/:id', authenticateToken, async (req, res) => {
-    try {
-        const postId = req.params.id;
-        const post = await Post.findByPk(postId, {
-            include: [{
-                model: User,
-                attributes: ['id', 'username', 'profilePic']
-            }]
-        });
+router.get('/:id', authenticateToken, asyncHandler(async (req, res) => {
+    const post = await Post.findByPk(Number(req.params.id), {
+        include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'] }]
+    });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
 
-        if (!post) {
-            return res.status(404).json({ error: 'Post not found' });
-        }
-
-        const like = await Like.findOne({
-            where: { postId, userId: req.user.id }
-        });
-        const saved = await SavedPost.findOne({
-            where: { postId, userId: req.user.id }
-        });
-
-        const postJSON = post.toJSON();
-        postJSON.isLiked = !!like;
-        postJSON.isSaved = !!saved;
-
-        res.json(postJSON);
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Failed to fetch post' });
+    if (!(await canViewPost(post, req.user.id))) {
+        return res.status(403).json({ error: 'This post is from a private account' });
     }
-});
 
-// Like a post
-router.post('/:id/like', authenticateToken, async (req, res) => {
+    const hydrated = await hydratePostStatuses([post], req.user.id);
+    res.json(hydrated[0]);
+}));
+
+// Track post view (feeds Analytics)
+router.post('/:id/view', authenticateToken, asyncHandler(async (req, res) => {
+    const post = await Post.findByPk(Number(req.params.id), {
+        include: [{ model: User, attributes: ['id', 'isPrivate'] }]
+    });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!(await canViewPost(post, req.user.id))) {
+        return res.status(403).json({ error: 'This post is from a private account' });
+    }
+
+    if (post.userId !== req.user.id) {
+        await post.increment('viewsCount');
+        await recordPostMetric(post.id, 'views', 1);
+    }
+    res.json({ viewsCount: post.viewsCount + (post.userId !== req.user.id ? 1 : 0) });
+}));
+
+// Like / Unlike a post
+router.post('/:id/like', authenticateToken, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.id);
+    const userId = req.user.id;
     const transaction = await sequelize.transaction();
-    try {
-        const postId = req.params.id;
-        const userId = req.user.id;
 
-        const post = await Post.findByPk(postId);
+    try {
+        const post = await Post.findByPk(postId, {
+            include: [{ model: User, attributes: ['id', 'isPrivate'] }],
+            transaction
+        });
         if (!post) {
             await transaction.rollback();
             return res.status(404).json({ error: 'Post not found' });
         }
+        if (!(await canViewPost(post, userId))) {
+            await transaction.rollback();
+            return res.status(403).json({ error: 'This post is from a private account' });
+        }
 
-        const existingLike = await Like.findOne({
-            where: { postId, userId },
-            transaction
-        });
-
+        const existingLike = await Like.findOne({ where: { postId, userId }, transaction });
         let liked = false;
+
         if (existingLike) {
             await existingLike.destroy({ transaction });
-            await post.decrement('likesCount', { transaction });
+            await post.update({ likesCount: Math.max(0, (post.likesCount || 0) - 1) }, { transaction });
+            await recordPostMetric(postId, 'likes', -1, transaction);
         } else {
             await Like.create({ postId, userId }, { transaction });
-            await post.increment('likesCount', { transaction });
+            await post.update({ likesCount: (post.likesCount || 0) + 1 }, { transaction });
+            await recordPostMetric(postId, 'likes', 1, transaction);
             liked = true;
 
-            const notificationService = require('../services/notificationService');
-
-            // Create notification if not liking own post
             if (post.userId !== userId) {
                 await notificationService.createNotification({
                     userId: post.userId,
                     actorId: userId,
                     type: 'like',
                     referenceId: postId,
-                    payload: { postId, preview: post.imageUrl }
+                    payload: { postId, preview: post.mediaUrl || null }
                 }, { transaction });
             }
         }
 
         await transaction.commit();
+        const fresh = await Post.findByPk(postId, { attributes: ['likesCount'] });
+        const likesCount = fresh?.likesCount ?? post.likesCount;
 
-        // Fetch fresh post data to get updated count
-        const updatedPost = await Post.findByPk(postId);
-
-        // Emit socket event for real-time update
         const io = req.app.get('io');
         if (io) {
-            io.to(`post_${postId}`).emit('post:like', {
-                postId,
-                likesCount: updatedPost.likesCount,
-                liked
-            });
+            io.to(`post_${postId}`).emit('post:like', { postId, likesCount, liked });
         }
 
-        res.json({ liked, likesCount: updatedPost.likesCount });
+        res.json({ liked, likesCount });
     } catch (err) {
         await transaction.rollback();
-        console.error(err);
-        res.status(500).json({ error: 'Failed to like/unlike post' });
+        throw err;
     }
-});
+}));
+
+// Get users who liked a post
+router.get('/:id/likes', authenticateToken, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.id);
+    const post = await Post.findByPk(postId, {
+        include: [{ model: User, attributes: ['id', 'isPrivate'] }]
+    });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!(await canViewPost(post, req.user.id))) {
+        return res.status(403).json({ error: 'This post is from a private account' });
+    }
+
+    const likes = await Like.findAll({
+        where: { postId },
+        include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic'] }],
+        order: [['createdAt', 'DESC']]
+    });
+
+    const followingSet = await getFollowingIdSet(req.user.id);
+    const users = likes
+        .filter(l => l.User)
+        .map(like => ({
+            ...like.User.toJSON(),
+            isFollowing: followingSet.has(like.User.id),
+            isCurrentUser: like.User.id === req.user.id
+        }));
+
+    res.json(users);
+}));
 
 // Comment on a post
-router.post('/:id/comments', authenticateToken, async (req, res) => {
+router.post('/:id/comments', authenticateToken, createCommentValidation, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.id);
+    const userId = req.user.id;
+    const text = req.body.text.trim();
     const transaction = await sequelize.transaction();
+
     try {
-        const postId = req.params.id;
-        const userId = req.user.id;
-        const { text } = req.body;
-
-        if (!text || !text.trim()) {
-            await transaction.rollback();
-            return res.status(400).json({ error: 'Comment text is required' });
-        }
-
-        const post = await Post.findByPk(postId);
+        const post = await Post.findByPk(postId, {
+            include: [{ model: User, attributes: ['id', 'isPrivate'] }],
+            transaction
+        });
         if (!post) {
             await transaction.rollback();
             return res.status(404).json({ error: 'Post not found' });
         }
+        if (!(await canViewPost(post, userId))) {
+            await transaction.rollback();
+            return res.status(403).json({ error: 'This post is from a private account' });
+        }
 
-        const comment = await Comment.create({
-            postId,
-            userId,
-            text: text.trim()
-        }, { transaction });
+        const comment = await Comment.create({ postId, userId, text }, { transaction });
+        await post.update({ commentsCount: (post.commentsCount || 0) + 1 }, { transaction });
+        await recordPostMetric(postId, 'comments', 1, transaction);
 
-        await post.increment('commentsCount', { transaction });
-
-        const notificationService = require('../services/notificationService');
-
-        // Create notification if not commenting on own post
         if (post.userId !== userId) {
             await notificationService.createNotification({
                 userId: post.userId,
                 actorId: userId,
                 type: 'comment',
                 referenceId: postId,
-                payload: { postId, text: text.substring(0, 50), preview: post.imageUrl }
+                payload: { postId, text: text.slice(0, 80), preview: post.mediaUrl || null }
             }, { transaction });
         }
 
         await transaction.commit();
 
-        const fullComment = await Comment.findByPk(comment.id, {
-            include: [{ model: User, attributes: ['id', 'username', 'profilePic'] }]
-        });
+        const [fullComment, freshPost] = await Promise.all([
+            Comment.findByPk(comment.id, {
+                include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic'] }]
+            }),
+            Post.findByPk(postId, { attributes: ['commentsCount'] })
+        ]);
 
-        // Emit socket event for real-time update
         const io = req.app.get('io');
         if (io) {
             io.to(`post_${postId}`).emit('post:comment', {
                 postId,
-                commentsCount: post.commentsCount + 1,
+                commentsCount: freshPost?.commentsCount ?? post.commentsCount,
                 comment: fullComment
             });
         }
@@ -399,69 +463,70 @@ router.post('/:id/comments', authenticateToken, async (req, res) => {
         res.status(201).json(fullComment);
     } catch (err) {
         await transaction.rollback();
-        console.error(err);
-        res.status(500).json({ error: 'Failed to comment' });
+        throw err;
     }
-});
+}));
 
-// Share a post
-router.post('/:id/share', authenticateToken, async (req, res) => {
+// Share a post (increment counter + track analytics)
+router.post('/:id/share', authenticateToken, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.id);
     const transaction = await sequelize.transaction();
     try {
-        const postId = req.params.id;
-        const userId = req.user.id;
-        const { targetUserId } = req.body;
-
-        const post = await Post.findByPk(postId);
-        if (!post) {
-            await transaction.rollback();
-            return res.status(404).json({ error: 'Post not found' });
-        }
-
-        await post.increment('sharesCount', { transaction });
-        await transaction.commit();
-
-        // Emit socket event for real-time update
-        const io = req.app.get('io');
-        if (io) {
-            io.to(`post_${postId}`).emit('post:share', {
-                postId,
-                sharesCount: post.sharesCount + 1
-            });
-        }
-
-        res.json({ sharesCount: post.sharesCount + 1 });
-    } catch (err) {
-        await transaction.rollback();
-        console.error(err);
-        res.status(500).json({ error: 'Failed to share post' });
-    }
-});
-
-// Save/Unsave a post (bookmark)
-router.post('/:id/save', authenticateToken, async (req, res) => {
-    const transaction = await sequelize.transaction();
-    try {
-        const postId = req.params.id;
-        const userId = req.user.id;
-
-        const post = await Post.findByPk(postId);
-        if (!post) {
-            await transaction.rollback();
-            return res.status(404).json({ error: 'Post not found' });
-        }
-
-        const existingSave = await SavedPost.findOne({
-            where: { postId, userId },
+        const post = await Post.findByPk(postId, {
+            include: [{ model: User, attributes: ['id', 'isPrivate'] }],
             transaction
         });
+        if (!post) {
+            await transaction.rollback();
+            return res.status(404).json({ error: 'Post not found' });
+        }
+        if (!(await canViewPost(post, req.user.id))) {
+            await transaction.rollback();
+            return res.status(403).json({ error: 'This post is from a private account' });
+        }
 
+        const nextShares = (post.sharesCount || 0) + 1;
+        await post.update({ sharesCount: nextShares }, { transaction });
+        await recordPostMetric(postId, 'shares', 1, transaction);
+        await transaction.commit();
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(`post_${postId}`).emit('post:share', { postId, sharesCount: nextShares });
+        }
+
+        res.json({ sharesCount: nextShares });
+    } catch (err) {
+        await transaction.rollback();
+        throw err;
+    }
+}));
+
+// Save / Unsave a post
+router.post('/:id/save', authenticateToken, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.id);
+    const userId = req.user.id;
+    const transaction = await sequelize.transaction();
+
+    try {
+        const post = await Post.findByPk(postId, {
+            include: [{ model: User, attributes: ['id', 'isPrivate'] }],
+            transaction
+        });
+        if (!post) {
+            await transaction.rollback();
+            return res.status(404).json({ error: 'Post not found' });
+        }
+        if (!(await canViewPost(post, userId))) {
+            await transaction.rollback();
+            return res.status(403).json({ error: 'This post is from a private account' });
+        }
+
+        const existingSave = await SavedPost.findOne({ where: { postId, userId }, transaction });
         let saved = false;
         if (existingSave) {
-            // Unsave
             await existingSave.destroy({ transaction });
         } else {
-            // Save
             await SavedPost.create({ postId, userId }, { transaction });
             saved = true;
         }
@@ -470,59 +535,63 @@ router.post('/:id/save', authenticateToken, async (req, res) => {
         res.json({ saved });
     } catch (err) {
         await transaction.rollback();
-        console.error(err);
-        res.status(500).json({ error: 'Failed to save/unsave post' });
+        throw err;
     }
-});
+}));
 
-// Get comments for a post
-router.get('/:id/comments', async (req, res) => {
-    try {
-        const comments = await Comment.findAll({
-            where: { postId: req.params.id },
-            include: [{ model: User, attributes: ['id', 'username', 'profilePic'] }],
-            order: [['createdAt', 'ASC']]
-        });
-        res.json(comments);
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Failed to fetch comments' });
+// Get comments for a post (now authenticated + privacy checked)
+router.get('/:id/comments', authenticateToken, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.id);
+    const post = await Post.findByPk(postId, {
+        include: [{ model: User, attributes: ['id', 'isPrivate'] }]
+    });
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!(await canViewPost(post, req.user.id))) {
+        return res.status(403).json({ error: 'This post is from a private account' });
     }
-});
 
-// Delete a comment
-router.delete('/:postId/comments/:commentId', authenticateToken, async (req, res) => {
+    const comments = await Comment.findAll({
+        where: { postId },
+        include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic'] }],
+        order: [['createdAt', 'ASC']]
+    });
+    res.json(comments);
+}));
+
+// Delete a comment (verifies postId match; allowed for comment author or post owner)
+router.delete('/:postId/comments/:commentId', authenticateToken, asyncHandler(async (req, res) => {
+    const postId = Number(req.params.postId);
+    const commentId = Number(req.params.commentId);
     const transaction = await sequelize.transaction();
-    try {
-        const { postId, commentId } = req.params;
-        const userId = req.user.id;
 
+    try {
         const comment = await Comment.findByPk(commentId, { transaction });
-        if (!comment) {
+        if (!comment || comment.postId !== postId) {
             await transaction.rollback();
-            return res.status(404).json({ error: 'Comment not found' });
+            return res.status(404).json({ error: 'Comment not found on this post' });
         }
 
-        // Check if user owns the comment
-        if (comment.userId !== userId) {
+        const post = await Post.findByPk(postId, { transaction });
+        if (!post) {
+            await transaction.rollback();
+            return res.status(404).json({ error: 'Post not found' });
+        }
+
+        if (comment.userId !== req.user.id && post.userId !== req.user.id) {
             await transaction.rollback();
             return res.status(403).json({ error: 'Not authorized to delete this comment' });
         }
 
-        const post = await Post.findByPk(postId, { transaction });
-        if (post) {
-            await post.decrement('commentsCount', { transaction });
-        }
-
         await comment.destroy({ transaction });
+        await post.update({ commentsCount: Math.max(0, (post.commentsCount || 0) - 1) }, { transaction });
+        await recordPostMetric(postId, 'comments', -1, transaction);
         await transaction.commit();
 
-        res.json({ message: 'Comment deleted successfully' });
+        res.json({ message: 'Comment deleted successfully', commentsCount: Math.max(0, post.commentsCount - 1) });
     } catch (err) {
         await transaction.rollback();
-        console.error(err);
-        res.status(500).json({ error: 'Failed to delete comment' });
+        throw err;
     }
-});
+}));
 
 module.exports = router;

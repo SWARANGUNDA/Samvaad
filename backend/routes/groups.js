@@ -1,234 +1,203 @@
 const express = require('express');
 const router = express.Router();
-const chatService = require('../services/chatService');
+
+const { Conversation, GroupMember } = require('../models');
 const { authenticateToken } = require('../middleware/auth');
+const { asyncHandler } = require('../middleware/errorHandler');
+const chatService = require('../services/chatService');
+
+function emitGroupEvent(req, userIds, event, payload) {
+    const io = req.app.get('io');
+    if (!io) return;
+    [...new Set(userIds)].forEach(uid => {
+        io.to(`user_${uid}`).emit(event, payload);
+    });
+}
 
 // Create new group
-router.post('/', authenticateToken, async (req, res) => {
-    try {
-        const { memberIds, groupName, groupIcon } = req.body;
-        const creatorId = req.user.id;
+router.post('/', authenticateToken, asyncHandler(async (req, res) => {
+    const { memberIds, groupName, groupIcon } = req.body;
+    const creatorId = req.user.id;
 
-        if (!memberIds || !Array.isArray(memberIds) || memberIds.length === 0) {
-            return res.status(400).json({ error: 'Member IDs are required' });
-        }
-
-        if (!groupName || groupName.trim().length === 0) {
-            return res.status(400).json({ error: 'Group name is required' });
-        }
-
-        // Ensure creator is in the member list
-        const allMemberIds = Array.from(new Set([creatorId, ...memberIds]));
-
-        const conversation = await chatService.createGroupConversation({
-            creatorId,
-            memberIds: allMemberIds,
-            groupName: groupName.trim(),
-            groupIcon
-        });
-
-        res.json({
-            success: true,
-            conversation: {
-                id: conversation.id,
-                type: conversation.type,
-                groupName: conversation.groupName,
-                groupIcon: conversation.groupIcon,
-                createdBy: conversation.createdBy
-            }
-        });
-    } catch (err) {
-        console.error('Create group error:', err);
-        res.status(500).json({ error: 'Failed to create group' });
+    if (!Array.isArray(memberIds) || memberIds.length === 0) {
+        return res.status(400).json({ error: 'Please select at least one member' });
     }
-});
+    if (!groupName || !groupName.trim()) {
+        return res.status(400).json({ error: 'Group name is required' });
+    }
 
-// Get group details
-router.get('/:id', authenticateToken, async (req, res) => {
-    try {
-        const { Conversation, GroupMember } = require('../models');
-        const conversationId = req.params.id;
+    const conversation = await chatService.createGroupConversation({
+        creatorId,
+        memberIds,
+        groupName: groupName.trim().slice(0, 100),
+        groupIcon
+    });
 
-        const conversation = await Conversation.findByPk(conversationId);
-        if (!conversation || conversation.type !== 'group') {
-            return res.status(404).json({ error: 'Group not found' });
-        }
+    const members = await chatService.getConversationMemberIds(conversation.id);
+    emitGroupEvent(req, members, 'group:updated', { conversationId: conversation.id, action: 'created' });
 
-        // Verify user is a member
-        const membership = await GroupMember.findOne({
-            where: { conversationId, userId: req.user.id, leftAt: null }
-        });
-
-        if (!membership) {
-            return res.status(403).json({ error: 'Not a member of this group' });
-        }
-
-        const members = await chatService.getGroupMembers({ conversationId });
-
-        res.json({
+    res.status(201).json({
+        success: true,
+        conversation: {
             id: conversation.id,
+            type: conversation.type,
             groupName: conversation.groupName,
             groupIcon: conversation.groupIcon,
-            createdBy: conversation.createdBy,
-            memberCount: members.length,
-            members: members.map(m => ({
-                userId: m.userId,
-                role: m.role,
-                joinedAt: m.joinedAt,
-                user: m.User
-            }))
-        });
-    } catch (err) {
-        console.error('Get group error:', err);
-        res.status(500).json({ error: 'Failed to get group details' });
+            createdBy: conversation.createdBy
+        }
+    });
+}));
+
+// Get group details
+router.get('/:id', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const conversation = await Conversation.findByPk(conversationId);
+    if (!conversation || conversation.type !== 'group') {
+        return res.status(404).json({ error: 'Group not found' });
     }
-});
+
+    const membership = await GroupMember.findOne({
+        where: { conversationId, userId: req.user.id, leftAt: null }
+    });
+    if (!membership) {
+        return res.status(403).json({ error: 'Not a member of this group' });
+    }
+
+    const members = await chatService.getGroupMembers({ conversationId });
+    res.json({
+        id: conversation.id,
+        groupName: conversation.groupName,
+        groupIcon: conversation.groupIcon,
+        createdBy: conversation.createdBy,
+        memberCount: members.length,
+        members: members.map(m => ({
+            userId: m.userId,
+            role: m.role,
+            joinedAt: m.joinedAt,
+            user: m.User
+        }))
+    });
+}));
 
 // Update group info
-router.put('/:id', authenticateToken, async (req, res) => {
-    try {
-        const { groupName, groupIcon } = req.body;
-        const conversationId = req.params.id;
+router.put('/:id', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const { groupName, groupIcon } = req.body;
 
-        const conversation = await chatService.updateGroupInfo({
-            conversationId,
-            groupName,
-            groupIcon,
-            updatedBy: req.user.id
-        });
+    const conversation = await chatService.updateGroupInfo({
+        conversationId,
+        groupName,
+        groupIcon,
+        updatedBy: req.user.id
+    });
 
-        res.json({
-            success: true,
-            conversation: {
-                id: conversation.id,
-                groupName: conversation.groupName,
-                groupIcon: conversation.groupIcon
-            }
-        });
-    } catch (err) {
-        console.error('Update group error:', err);
-        if (err.message === 'Only admins can update group info') {
-            return res.status(403).json({ error: err.message });
+    const memberIds = await chatService.getConversationMemberIds(conversationId);
+    emitGroupEvent(req, memberIds, 'group:updated', {
+        conversationId,
+        action: 'updated',
+        groupName: conversation.groupName,
+        groupIcon: conversation.groupIcon
+    });
+
+    res.json({
+        success: true,
+        conversation: {
+            id: conversation.id,
+            groupName: conversation.groupName,
+            groupIcon: conversation.groupIcon
         }
-        res.status(500).json({ error: 'Failed to update group' });
+    });
+}));
+
+// Add members
+router.post('/:id/members', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const { memberIds } = req.body;
+
+    if (!Array.isArray(memberIds) || memberIds.length === 0) {
+        return res.status(400).json({ error: 'Member IDs are required' });
     }
-});
 
-// Add members to group
-router.post('/:id/members', authenticateToken, async (req, res) => {
-    try {
-        const { memberIds } = req.body;
-        const conversationId = req.params.id;
+    await chatService.addGroupMembers({
+        conversationId,
+        memberIds,
+        addedBy: req.user.id
+    });
 
-        if (!memberIds || !Array.isArray(memberIds) || memberIds.length === 0) {
-            return res.status(400).json({ error: 'Member IDs are required' });
-        }
+    const allMemberIds = await chatService.getConversationMemberIds(conversationId);
+    emitGroupEvent(req, allMemberIds, 'group:updated', { conversationId, action: 'members_added' });
 
-        await chatService.addGroupMembers({
-            conversationId,
-            memberIds,
-            addedBy: req.user.id
-        });
+    res.json({ success: true });
+}));
 
-        res.json({ success: true });
-    } catch (err) {
-        console.error('Add members error:', err);
-        if (err.message === 'Only admins can add members') {
-            return res.status(403).json({ error: err.message });
-        }
-        res.status(500).json({ error: 'Failed to add members' });
-    }
-});
+// Remove member
+router.delete('/:id/members/:userId', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const targetUserId = Number(req.params.userId);
 
-// Remove member from group
-router.delete('/:id/members/:userId', authenticateToken, async (req, res) => {
-    try {
-        const conversationId = req.params.id;
-        const userId = parseInt(req.params.userId);
+    const existingMemberIds = await chatService.getConversationMemberIds(conversationId);
+    await chatService.removeGroupMember({
+        conversationId,
+        userId: targetUserId,
+        removedBy: req.user.id
+    });
 
-        await chatService.removeGroupMember({
-            conversationId,
-            userId,
-            removedBy: req.user.id
-        });
+    emitGroupEvent(req, existingMemberIds, 'group:updated', {
+        conversationId,
+        action: 'member_removed',
+        userId: targetUserId
+    });
 
-        res.json({ success: true });
-    } catch (err) {
-        console.error('Remove member error:', err);
-        if (err.message === 'Only admins can remove members') {
-            return res.status(403).json({ error: err.message });
-        }
-        res.status(500).json({ error: 'Failed to remove member' });
-    }
-});
+    res.json({ success: true });
+}));
 
 // Leave group
-router.post('/:id/leave', authenticateToken, async (req, res) => {
-    try {
-        const conversationId = req.params.id;
+router.post('/:id/leave', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const existingMemberIds = await chatService.getConversationMemberIds(conversationId);
 
-        await chatService.leaveGroup({
-            conversationId,
-            userId: req.user.id
-        });
+    await chatService.leaveGroup({ conversationId, userId: req.user.id });
 
-        res.json({ success: true });
-    } catch (err) {
-        console.error('Leave group error:', err);
-        res.status(500).json({ error: 'Failed to leave group' });
-    }
-});
+    emitGroupEvent(req, existingMemberIds, 'group:updated', {
+        conversationId,
+        action: 'member_left',
+        userId: req.user.id
+    });
+
+    res.json({ success: true });
+}));
 
 // Get group members
-router.get('/:id/members', authenticateToken, async (req, res) => {
-    try {
-        const conversationId = req.params.id;
-        const { GroupMember } = require('../models');
-
-        // Verify user is a member
-        const membership = await GroupMember.findOne({
-            where: { conversationId, userId: req.user.id, leftAt: null }
-        });
-
-        if (!membership) {
-            return res.status(403).json({ error: 'Not a member of this group' });
-        }
-
-        const members = await chatService.getGroupMembers({ conversationId });
-
-        res.json({
-            members: members.map(m => ({
-                userId: m.userId,
-                role: m.role,
-                joinedAt: m.joinedAt,
-                user: m.User
-            }))
-        });
-    } catch (err) {
-        console.error('Get members error:', err);
-        res.status(500).json({ error: 'Failed to get members' });
+router.get('/:id/members', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const membership = await GroupMember.findOne({
+        where: { conversationId, userId: req.user.id, leftAt: null }
+    });
+    if (!membership) {
+        return res.status(403).json({ error: 'Not a member of this group' });
     }
-});
 
-// Delete Group
-router.delete('/:id', authenticateToken, async (req, res) => {
-    try {
-        const { id } = req.params;
-        const deletedBy = req.user.id;
+    const members = await chatService.getGroupMembers({ conversationId });
+    res.json({
+        members: members.map(m => ({
+            userId: m.userId,
+            role: m.role,
+            joinedAt: m.joinedAt,
+            user: m.User
+        }))
+    });
+}));
 
-        await chatService.deleteGroup({ conversationId: id, deletedBy });
+// Delete group
+router.delete('/:id', authenticateToken, asyncHandler(async (req, res) => {
+    const conversationId = Number(req.params.id);
+    const memberIds = await chatService.getConversationMemberIds(conversationId);
 
-        res.json({ message: 'Group deleted successfully' });
-    } catch (err) {
-        console.error('Delete group error:', err);
-        if (err.message === 'Only admins can delete the group') {
-            res.status(403).json({ error: err.message });
-        } else if (err.message === 'Invalid group conversation') {
-            res.status(404).json({ error: err.message });
-        } else {
-            res.status(500).json({ error: 'Failed to delete group' });
-        }
-    }
-});
+    await chatService.deleteGroup({ conversationId, deletedBy: req.user.id });
+
+    emitGroupEvent(req, memberIds, 'group:updated', { conversationId, action: 'deleted' });
+
+    res.json({ message: 'Group deleted successfully' });
+}));
 
 module.exports = router;
