@@ -3,13 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
     FiRefreshCw,
     FiImage,
-    FiTv,
+    FiFilm,
     FiMusic,
     FiBookOpen,
     FiCpu,
     FiCompass,
     FiArrowRight,
-    FiSliders
+    FiSliders,
+    FiRadio,
+    FiUsers,
+    FiPlay
 } from 'react-icons/fi';
 import { apiFetch } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -24,18 +27,40 @@ import { EmptyState } from './ui/Feedback';
 const VIBES = [
     { key: 'For You', label: 'All Vibes', active: 'bg-ink text-canvas border-ink' },
     { key: 'Photos', label: 'Visuals', active: 'bg-accent-fill text-white border-accent-fill' },
-    { key: 'Videos', label: 'Cinema', active: 'bg-amber-fill text-[#1b1714] border-amber-fill' },
+    { key: 'Videos', label: 'Reels', active: 'bg-amber-fill text-[#1b1714] border-amber-fill' },
     { key: 'Music', label: 'Soundwaves', active: 'bg-vinyl text-[#fbbf24] border-vinyl-border' },
     { key: 'Blogs', label: 'Essays', active: 'bg-plum-fill text-white border-plum-fill' }
 ];
-
-const PAGE_SIZE = 12;
 
 function getGreeting() {
     const h = new Date().getHours();
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
     return 'Good evening';
+}
+
+function SectionHeading({ badge, badgeClass, title, actionLabel, onAction }) {
+    return (
+        <div className="flex items-end justify-between gap-4">
+            <div className="space-y-1">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${badgeClass}`}>
+                    {badge}
+                </span>
+                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
+                    {title}
+                </h2>
+            </div>
+            {actionLabel && onAction && (
+                <button
+                    type="button"
+                    onClick={onAction}
+                    className="text-xs font-extrabold text-teal hover:underline inline-flex items-center gap-1 shrink-0 pb-1"
+                >
+                    {actionLabel} <FiArrowRight className="w-3.5 h-3.5" />
+                </button>
+            )}
+        </div>
+    );
 }
 
 export default function Feed() {
@@ -46,52 +71,45 @@ export default function Feed() {
     const [sortMode, setSortMode] = useState('recent');
     const [scopeMode, setScopeMode] = useState('all');
     const [mixerOpen, setMixerOpen] = useState(false);
+
     const [posts, setPosts] = useState([]);
+    const [parties, setParties] = useState([]);
     const [suggested, setSuggested] = useState([]);
-    const [page, setPage] = useState(1);
-    const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(true);
-    const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState('');
     const [selectedPost, setSelectedPost] = useState(null);
     const [createOpen, setCreateOpen] = useState(false);
 
-    const fetchPosts = useCallback(async (tab, pageNum = 1, append = false) => {
-        if (append) setLoadingMore(true);
-        else setLoading(true);
+    const fetchPosts = useCallback(async (tab) => {
+        setLoading(true);
         setError('');
         try {
             const params = new URLSearchParams({
                 category: tab,
                 sort: sortMode,
                 scope: scopeMode,
-                page: String(pageNum),
-                limit: String(PAGE_SIZE)
+                page: '1',
+                limit: '30'
             });
             const data = await apiFetch(`/posts?${params.toString()}`);
-            const list = Array.isArray(data) ? data : [];
-            setPosts((prev) => (append ? [...prev, ...list.filter((p) => !prev.some((e) => e.id === p.id))] : list));
-            setHasMore(list.length === PAGE_SIZE);
-            setPage(pageNum);
+            setPosts(Array.isArray(data) ? data : []);
         } catch (err) {
             setError(err.message || 'Could not load the lounge');
-            if (!append) setPosts([]);
+            setPosts([]);
         } finally {
             setLoading(false);
-            setLoadingMore(false);
         }
     }, [sortMode, scopeMode]);
 
-    useEffect(() => { fetchPosts(activeTab, 1, false); }, [activeTab, fetchPosts]);
+    useEffect(() => { fetchPosts(activeTab); }, [activeTab, fetchPosts]);
 
     useEffect(() => {
-        apiFetch('/users/suggested')
-            .then((data) => setSuggested(Array.isArray(data) ? data.slice(0, 8) : []))
-            .catch(() => {});
+        apiFetch('/parties').then((d) => setParties(Array.isArray(d) ? d.slice(0, 4) : [])).catch(() => {});
+        apiFetch('/users/suggested').then((d) => setSuggested(Array.isArray(d) ? d.slice(0, 8) : [])).catch(() => {});
     }, []);
 
     useEffect(() => {
-        const onCreated = () => fetchPosts(activeTab, 1, false);
+        const onCreated = () => fetchPosts(activeTab);
         window.addEventListener('samvaad:post-created', onCreated);
         return () => window.removeEventListener('samvaad:post-created', onCreated);
     }, [activeTab, fetchPosts]);
@@ -106,11 +124,16 @@ export default function Feed() {
         if (selectedPost?.id === postId) setSelectedPost(null);
     };
 
+    // Organized shelves by format when in "All Vibes"
+    const visualPosts = posts.filter((p) => p.category === 'post' && p.mediaType !== 'video' && p.mediaType !== 'audio' && p.mediaUrl);
+    const videoPosts = posts.filter((p) => p.category === 'video' || p.mediaType === 'video');
+    const audioPosts = posts.filter((p) => p.category === 'music' || p.mediaType === 'audio');
+    const essayPosts = posts.filter((p) => p.category === 'blog' && !p.mediaUrl);
+
     return (
-        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 pt-4 space-y-7">
-            {/* TOP HERO LOUNGE STRIP — Replaces IG's boring Stories row & single column */}
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 pt-4 space-y-8">
+            {/* Hero Greeting + Quick Drop + AI Lab Launch */}
             <section className="grid lg:grid-cols-12 gap-4">
-                {/* Welcome + Quick Drop Studio */}
                 <div className="lg:col-span-8 rounded-[30px] bg-surface border-2 border-line p-5 sm:p-7 card-shadow flex flex-col justify-between gap-5">
                     <div className="flex items-start justify-between gap-4">
                         <div>
@@ -123,7 +146,7 @@ export default function Feed() {
                         </div>
                         <button
                             type="button"
-                            onClick={() => fetchPosts(activeTab, 1, false)}
+                            onClick={() => fetchPosts(activeTab)}
                             aria-label="Refresh lounge"
                             className="w-10 h-10 rounded-xl bg-subtle hover:bg-line/70 border border-line flex items-center justify-center text-muted hover:text-ink transition shrink-0"
                         >
@@ -147,7 +170,7 @@ export default function Feed() {
                                 <FiImage className="w-3 h-3" /> Photo
                             </span>
                             <span className="px-2.5 py-1 rounded-lg bg-amber-soft text-amber text-[11px] font-extrabold inline-flex items-center gap-1">
-                                <FiTv className="w-3 h-3" /> Reel
+                                <FiFilm className="w-3 h-3" /> Reel
                             </span>
                             <span className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-teal-soft text-teal text-[11px] font-extrabold items-center gap-1">
                                 <FiMusic className="w-3 h-3" /> Track
@@ -159,7 +182,6 @@ export default function Feed() {
                     </button>
                 </div>
 
-                {/* Bold AI Lab Launch Card */}
                 <Link
                     to="/ai"
                     className="lg:col-span-4 rounded-[30px] bg-gradient-to-br from-[#6d28d9] via-[#9333ea] to-[#d93e1b] text-white p-6 sticker-shadow flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-transform"
@@ -181,7 +203,7 @@ export default function Feed() {
                 </Link>
             </section>
 
-            {/* Vibe Filter Ribbon + Transparent "Tune My Lounge" Mixer */}
+            {/* Vibe Filter Bar + Transparent Tune Lounge Mixer */}
             <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
@@ -252,56 +274,153 @@ export default function Feed() {
             {error && (
                 <div className="rounded-2xl bg-accent-soft border-2 border-accent/30 px-4 py-3 text-sm font-semibold text-accent flex items-center justify-between gap-3">
                     <span>{error}</span>
-                    <Button size="sm" variant="outline" onClick={() => fetchPosts(activeTab, 1, false)}>Retry</Button>
+                    <Button size="sm" variant="outline" onClick={() => fetchPosts(activeTab)}>Retry</Button>
                 </div>
             )}
 
-            {/* BENTO LOUNGE GRID */}
             {loading ? (
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {[1, 2, 3, 4].map((i) => (
-                        <div key={i} className={`h-80 rounded-[30px] bg-surface border-2 border-line animate-pulse ${i === 1 ? 'lg:col-span-2' : ''}`} />
+                    {[1, 2, 3].map((i) => (
+                        <div key={i} className="h-72 rounded-[28px] bg-surface border-2 border-line animate-pulse" />
                     ))}
                 </div>
             ) : posts.length === 0 && !error ? (
                 <EmptyState
                     icon={<FiCompass />}
                     title={`Quiet in ${activeTab === 'For You' ? 'the Lounge' : activeTab} right now`}
-                    description="Start the conversation by dropping your first visual story, cinema clip, vinyl track, or essay."
+                    description="Start the conversation by dropping your first visual story, reel, vinyl track, or essay."
                     actionLabel="Drop something"
                     onAction={() => setCreateOpen(true)}
                 />
-            ) : (
-                <>
-                    <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-                        {posts.map((post, idx) => (
-                            <PostCard
-                                key={post.id}
-                                post={post}
-                                featured={idx === 0 && posts.length >= 2}
-                                onUpdated={handleUpdated}
-                                onDeleted={handleDeleted}
-                                onOpenDetail={(p) => setSelectedPost(p)}
+            ) : activeTab === 'For You' ? (
+                /* PROPERLY ORGANIZED MULTI-SECTION MAGAZINE LOUNGE */
+                <div className="space-y-10">
+                    {/* Shelf 1: Live Watch & Listen Parties */}
+                    {parties.length > 0 && (
+                        <section className="space-y-4">
+                            <SectionHeading
+                                badge={<><FiRadio className="w-3 h-3" /> Live Now</>}
+                                badgeClass="bg-accent-soft text-accent"
+                                title="Watch & Listen Parties"
+                                actionLabel="All parties"
+                                onAction={() => navigate('/parties')}
                             />
-                        ))}
-                    </div>
-
-                    {hasMore && (
-                        <div className="flex justify-center pt-2">
-                            <Button
-                                variant="teal"
-                                size="lg"
-                                loading={loadingMore}
-                                onClick={() => fetchPosts(activeTab, page + 1, true)}
-                            >
-                                Load more drops
-                            </Button>
-                        </div>
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                {parties.map((room) => {
+                                    const isAudio = room.mediaType === 'audio';
+                                    return (
+                                        <button
+                                            key={room.id}
+                                            type="button"
+                                            onClick={() => navigate(`/parties/${room.code}`)}
+                                            className={`rounded-[24px] p-4 text-left border-2 transition hover:-translate-y-0.5 card-shadow flex flex-col justify-between gap-3 ${
+                                                isAudio ? 'bg-vinyl text-[#faf5eb] border-vinyl-border' : 'bg-surface text-ink border-line'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase inline-flex items-center gap-1 ${
+                                                    isAudio ? 'bg-amber-fill text-[#1b1714]' : 'bg-accent-fill text-white'
+                                                }`}>
+                                                    {isAudio ? <><FiMusic className="w-3 h-3" /> Listen</> : <><FiPlay className="w-3 h-3 fill-white" /> Watch</>}
+                                                </span>
+                                                <span className={`text-[10px] font-mono font-bold ${isAudio ? 'text-white/65' : 'text-muted'}`}>
+                                                    #{room.code}
+                                                </span>
+                                            </div>
+                                            <p className="font-display font-bold text-sm line-clamp-1">{room.title}</p>
+                                            <div className={`flex items-center justify-between text-[11px] font-bold ${isAudio ? 'text-white/75' : 'text-muted'}`}>
+                                                <span className="inline-flex items-center gap-1"><FiUsers className="w-3 h-3" /> {room.liveCount || 0} live</span>
+                                                <span className={isAudio ? 'text-[#fbbf24]' : 'text-accent'}>Join →</span>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </section>
                     )}
-                </>
+
+                    {/* Shelf 2: Visual Stories */}
+                    {visualPosts.length > 0 && (
+                        <section className="space-y-4">
+                            <SectionHeading
+                                badge={<><FiImage className="w-3 h-3" /> Visual Stories</>}
+                                badgeClass="bg-accent-soft text-accent"
+                                title="Fresh Visual Drops"
+                                actionLabel="See all visuals"
+                                onAction={() => setActiveTab('Photos')}
+                            />
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                                {visualPosts.slice(0, 6).map((post) => (
+                                    <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    {/* Shelf 3: Reels & Short Video */}
+                    {videoPosts.length > 0 && (
+                        <section className="space-y-4">
+                            <SectionHeading
+                                badge={<><FiFilm className="w-3 h-3" /> Cinema & Reels</>}
+                                badgeClass="bg-amber-soft text-amber"
+                                title="Watch & Drop Timestamps"
+                                actionLabel="Scroll vertical Reels"
+                                onAction={() => navigate('/reels')}
+                            />
+                            <div className="grid md:grid-cols-2 gap-5 items-stretch">
+                                {videoPosts.slice(0, 4).map((post) => (
+                                    <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    {/* Shelf 4: Vinyl Soundwaves */}
+                    {audioPosts.length > 0 && (
+                        <section className="space-y-4">
+                            <SectionHeading
+                                badge={<><FiMusic className="w-3 h-3" /> Listening Room</>}
+                                badgeClass="bg-teal-soft text-teal"
+                                title="Vinyl Soundwaves"
+                                actionLabel="All tracks"
+                                onAction={() => setActiveTab('Music')}
+                            />
+                            <div className="grid md:grid-cols-2 gap-5 items-stretch">
+                                {audioPosts.slice(0, 4).map((post) => (
+                                    <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    {/* Shelf 5: Essays & Stance Debates */}
+                    {essayPosts.length > 0 && (
+                        <section className="space-y-4">
+                            <SectionHeading
+                                badge={<><FiBookOpen className="w-3 h-3" /> Debates & Notes</>}
+                                badgeClass="bg-plum-soft text-plum"
+                                title="Essays & Open Takes"
+                                actionLabel="All essays"
+                                onAction={() => setActiveTab('Blogs')}
+                            />
+                            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                                {essayPosts.slice(0, 6).map((post) => (
+                                    <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
+                                ))}
+                            </div>
+                        </section>
+                    )}
+                </div>
+            ) : (
+                /* Filtered Single-Format Clean Grid */
+                <div className={`grid gap-5 items-stretch ${activeTab === 'Videos' || activeTab === 'Music' ? 'md:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+                    {posts.map((post) => (
+                        <PostCard key={post.id} post={post} onUpdated={handleUpdated} onDeleted={handleDeleted} onOpenDetail={setSelectedPost} />
+                    ))}
+                </div>
             )}
 
-            {/* HORIZONTAL "VOICES TO FOLLOW" DECK (Replaces IG's right sidebar!) */}
+            {/* Voices to Spark With */}
             {suggested.length > 0 && (
                 <section className="rounded-[30px] bg-surface border-2 border-line p-5 sm:p-6 card-shadow space-y-4">
                     <div className="flex items-center justify-between">
@@ -359,7 +478,7 @@ export default function Feed() {
                     onClose={() => setCreateOpen(false)}
                     onCreated={() => {
                         setCreateOpen(false);
-                        fetchPosts(activeTab, 1, false);
+                        fetchPosts(activeTab);
                     }}
                 />
             )}
