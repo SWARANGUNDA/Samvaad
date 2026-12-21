@@ -48,9 +48,18 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
     const [showLikes, setShowLikes] = useState(false);
     const [showShare, setShowShare] = useState(false);
     const [playingAudio, setPlayingAudio] = useState(false);
+    const [mediaTime, setMediaTime] = useState(0);
 
     const viewTrackedRef = useRef(false);
     const cardRef = useRef(null);
+    const mediaElRef = useRef(null);
+
+    const seekTo = (sec) => {
+        if (mediaElRef.current) {
+            mediaElRef.current.currentTime = sec;
+            mediaElRef.current.play?.().catch(() => {});
+        }
+    };
 
     useEffect(() => { setPost(initialPost); }, [initialPost]);
 
@@ -384,9 +393,11 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
 
                 {mediaUrl && (
                     <audio
+                        ref={mediaElRef}
                         controls
                         preload="metadata"
                         src={mediaUrl}
+                        onTimeUpdate={(e) => setMediaTime(e.currentTarget.currentTime)}
                         onPlay={() => setPlayingAudio(true)}
                         onPause={() => setPlayingAudio(false)}
                         onEnded={() => setPlayingAudio(false)}
@@ -396,7 +407,15 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
 
                 <ReactionBar darkBg />
 
-                {showDialogue && <DialogueDrawer post={post} onClose={() => setShowDialogue(false)} onCountChange={(cnt) => setPost((p) => ({ ...p, commentsCount: cnt }))} />}
+                {showDialogue && (
+                    <DialogueDrawer
+                        post={post}
+                        currentMediaTime={mediaTime}
+                        onSeekTimestamp={seekTo}
+                        onClose={() => setShowDialogue(false)}
+                        onCountChange={(cnt) => setPost((p) => ({ ...p, commentsCount: cnt }))}
+                    />
+                )}
                 {showShare && <ShareModal post={post} onClose={() => setShowShare(false)} onShared={(sc) => setPost((p) => ({ ...p, sharesCount: sc ?? (p.sharesCount || 0) + 1 }))} />}
                 {showLikes && <LikesModal postId={post.id} onClose={() => setShowLikes(false)} />}
             </article>
@@ -414,10 +433,12 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                 <div className="relative bg-[#111017] overflow-hidden">
                     {isVideo ? (
                         <video
+                            ref={mediaElRef}
                             src={mediaUrl}
                             controls
                             playsInline
                             preload="metadata"
+                            onTimeUpdate={(e) => setMediaTime(e.currentTarget.currentTime)}
                             className={`w-full object-contain bg-black ${featured ? 'max-h-[460px]' : 'max-h-[380px]'}`}
                         />
                     ) : (
@@ -479,7 +500,15 @@ export default function PostCard({ post: initialPost, featured = false, onDelete
                 <ReactionBar />
             </div>
 
-            {showDialogue && <DialogueDrawer post={post} onClose={() => setShowDialogue(false)} onCountChange={(cnt) => setPost((p) => ({ ...p, commentsCount: cnt }))} />}
+            {showDialogue && (
+                <DialogueDrawer
+                    post={post}
+                    currentMediaTime={isVideo ? mediaTime : null}
+                    onSeekTimestamp={isVideo ? seekTo : null}
+                    onClose={() => setShowDialogue(false)}
+                    onCountChange={(cnt) => setPost((p) => ({ ...p, commentsCount: cnt }))}
+                />
+            )}
             {showShare && <ShareModal post={post} onClose={() => setShowShare(false)} onShared={(sc) => setPost((p) => ({ ...p, sharesCount: sc ?? (p.sharesCount || 0) + 1 }))} />}
             {showLikes && <LikesModal postId={post.id} onClose={() => setShowLikes(false)} />}
         </article>

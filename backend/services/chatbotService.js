@@ -195,6 +195,44 @@ Guidelines:
     getFallbackElaboration(suggestion) {
         return `**Hook:** Open with the boldest takeaway from "${suggestion}".\n**Why it works:** Specific, relatable topics invite saves and replies from viewers.\n**Execution tip:** Keep the first 2 seconds visually dynamic, add readable captions, and close with a question.`;
     }
+
+    async summarizeTranscript(kind, contextTitle, lines = []) {
+        const joined = lines.slice(-40).join('\n').slice(0, 6000);
+        if (!joined.trim()) {
+            return { text: 'Not enough messages yet to summarize. Keep the dialogue going!', isFallback: true };
+        }
+
+        if (!this.apiKey) {
+            return { text: this.getFallbackSummary(kind, lines), isFallback: true };
+        }
+
+        try {
+            const messages = [
+                {
+                    role: 'system',
+                    content: kind === 'thread'
+                        ? 'Summarize this social dialogue thread in crisp bullets:\n• **Key Points:** (1-2 short points)\n• **Different Views:** (contrast stances if present)\n• **Open Question:** (1 sentence to continue the talk)\nKeep total length under 110 words.'
+                        : 'Summarize this chat room catch-up in crisp bullets:\n• **Highlights:** (2 short points)\n• **Decisions / Plans:** (if any)\n• **Open Question:** (1 sentence)\nKeep total length under 100 words.'
+                },
+                {
+                    role: 'user',
+                    content: `Topic: ${contextTitle}\n\nMessages:\n${joined}`
+                }
+            ];
+            const text = await this.callMistral(messages, { temperature: 0.4, maxTokens: 280 });
+            return { text, isFallback: false };
+        } catch (error) {
+            logger.warn(`[ChatbotService] Summary fallback: ${error.message}`);
+            return { text: this.getFallbackSummary(kind, lines), isFallback: true };
+        }
+    }
+
+    getFallbackSummary(kind, lines) {
+        const count = lines.length;
+        const sample = lines.slice(-3).map((l) => `- ${l.slice(0, 100)}`).join('\n');
+        const heading = kind === 'thread' ? 'Dialogue Snapshot' : 'Quick Catch-Up';
+        return `**${heading}** (${count} message${count === 1 ? '' : 's'} analyzed)\n${sample}\n**Next step:** Jump in with a Build-On or Counter take to keep it moving!`;
+    }
 }
 
 module.exports = new ChatbotService();

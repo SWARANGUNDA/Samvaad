@@ -9,7 +9,9 @@ import {
     FiInfo,
     FiCheck,
     FiCheckCircle,
-    FiUsers
+    FiUsers,
+    FiCpu,
+    FiX
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -35,6 +37,8 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
     const [showEmoji, setShowEmoji] = useState(false);
     const [showGroupInfo, setShowGroupInfo] = useState(false);
     const [typingUsers, setTypingUsers] = useState([]);
+    const [chatSummary, setChatSummary] = useState('');
+    const [summarizing, setSummarizing] = useState(false);
 
     const endRef = useRef(null);
     const fileRef = useRef(null);
@@ -57,6 +61,7 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         setShowGroupInfo(false);
         setShowEmoji(false);
         setTypingUsers([]);
+        setChatSummary('');
     }, [convId, peer?.id]);
 
     // Fetch messages and mark read
@@ -278,6 +283,32 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                     </Link>
                 )}
 
+                {convId && messages.length > 0 && (
+                    <button
+                        type="button"
+                        disabled={summarizing}
+                        onClick={async () => {
+                            setSummarizing(true);
+                            try {
+                                const res = await apiFetch('/chatbot/summarize-conversation', {
+                                    method: 'POST',
+                                    body: { conversationId: convId }
+                                });
+                                setChatSummary(res.summary || '');
+                            } catch (err) {
+                                toast.error(err.message || 'Could not summarize chat');
+                            } finally {
+                                setSummarizing(false);
+                            }
+                        }}
+                        title="Bittu AI Catch Me Up"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-plum-soft text-plum text-xs font-extrabold hover:opacity-85 transition shrink-0"
+                    >
+                        <FiCpu className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{summarizing ? 'Summarizing...' : 'Catch Me Up'}</span>
+                    </button>
+                )}
+
                 {isGroup && (
                     <button
                         type="button"
@@ -289,6 +320,21 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                     </button>
                 )}
             </header>
+
+            {/* Bittu AI Catch-Me-Up Summary */}
+            {chatSummary && (
+                <div className="mx-4 mt-3 rounded-2xl bg-plum-soft border border-plum/30 p-3.5 text-xs text-ink space-y-1 shrink-0">
+                    <div className="flex items-center justify-between">
+                        <span className="font-extrabold uppercase tracking-wider text-plum inline-flex items-center gap-1">
+                            <FiCpu className="w-3.5 h-3.5" /> Bittu Catch-Me-Up
+                        </span>
+                        <button type="button" onClick={() => setChatSummary('')} aria-label="Dismiss summary" className="text-muted hover:text-ink">
+                            <FiX className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                    <p className="whitespace-pre-wrap leading-relaxed">{chatSummary}</p>
+                </div>
+            )}
 
             {/* Messages Thread */}
             <div className="flex-1 overflow-y-auto px-4 py-5 space-y-3">

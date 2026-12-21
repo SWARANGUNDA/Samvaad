@@ -9,6 +9,40 @@ const logger = require('./utils/logger');
 
 let io;
 
+// Live in-memory playback & chat state per active Watch/Listen Party code
+const partyRoomsState = new Map();
+
+function ensurePartyState(code) {
+    const key = String(code || '').toUpperCase();
+    if (!partyRoomsState.has(key)) {
+        partyRoomsState.set(key, {
+            isPlaying: false,
+            currentTime: 0,
+            updatedAt: Date.now(),
+            participants: new Map(), // socketId -> { id, username, fullname, profilePic }
+            messages: []
+        });
+    }
+    return partyRoomsState.get(key);
+}
+
+function serializePartyState(code) {
+    const state = partyRoomsState.get(String(code || '').toUpperCase());
+    if (!state) return null;
+    const elapsed = state.isPlaying ? Math.max(0, (Date.now() - state.updatedAt) / 1000) : 0;
+    const uniqueUsers = [...new Map([...state.participants.values()].map((u) => [u.id, u])).values()];
+    return {
+        isPlaying: state.isPlaying,
+        currentTime: Number((state.currentTime + elapsed).toFixed(2)),
+        participants: uniqueUsers,
+        messages: state.messages.slice(-40)
+    };
+}
+
+function getPartyLiveState(code) {
+    return serializePartyState(code);
+}
+
 function getAllowedOrigins() {
     const raw = process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:8080';
     return raw.split(',').map(o => o.trim()).filter(Boolean);
@@ -241,7 +275,88 @@ const initSocket = async (server) => {
             }
         });
 
+        // ===== WATCH & LISTEN PARTY SYNC =====
+        socket.on('party:join', (code) => {
+            const key = String(code || '').toUpperCase().trim();
+            if (!key) return;
+            socket.join(`party_${key}`);
+            const state = ensurePartyState(key);
+            state.participants.set(socket.id, {
+                id: socket.user.id,
+                username: socket.user.username,
+                fullname: socket.user.fullname,
+                profilePic: socket.user.profilePic
+            });
+            socket.data.partyCode = key;
+            io.to(`party_${key}`).emit('party:state', serializePartyState(key));
+        });
+
+        socket.on('party:leave', (code) => {
+            const key = String(code || socket.data.partyCode || '').toUpperCase().trim();
+            if (!key) return;
+            socket.leave(`party_${key}`);
+            const state = partyRoomsState.get(key);
+            if (state) {
+                state.participants.delete(socket.id);
+                io.to(`party_${key}`).emit('party:state', serializePartyState(key));
+            }
+            if (socket.data.partyCode === key) socket.data.partyCode = null;
+        });
+
+        socket.on('party:sync', (payload = {}) => {
+            const key = String(payload.code || socket.data.partyCode || '').toUpperCase().trim();
+            if (!key) return;
+            const state = ensurePartyState(key);
+            if (typeof payload.isPlaying === 'boolean') state.isPlaying = payload.isPlaying;
+            if (typeof payload.currentTime === 'number' && Number.isFinite(payload.currentTime)) {
+                state.currentTime = Math.max(0, payload.currentTime);
+            }
+            state.updatedAt = Date.now();
+            socket.to(`party_${key}`).emit('party:sync', {
+                isPlaying: state.isPlaying,
+                currentTime: state.currentTime,
+                by: socket.user.username
+            });
+        });
+
+        socket.on('party:chat', (payload = {}) => {
+            const key = String(payload.code || socket.data.partyCode || '').toUpperCase().trim();
+            const text = typeof payload.text === 'string' ? payload.text.trim().slice(0, 400) : '';
+            if (!key || !text) return;
+            const state = ensurePartyState(key);
+            const msg = {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                userId: socket.user.id,
+                username: socket.user.username,
+                profilePic: socket.user.profilePic,
+                text,
+                createdAt: new Date().toISOString()
+            };
+            state.messages.push(msg);
+            if (state.messages.length > 80) state.messages.shift();
+            io.to(`party_${key}`).emit('party:chat', msg);
+        });
+
+        socket.on('party:react', (payload = {}) => {
+            const key = String(payload.code || socket.data.partyCode || '').toUpperCase().trim();
+            const allowed = new Set(['🔥', '⚡', '❤️', '😂', '👏', '🎵', '🤯']);
+            const emoji = allowed.has(payload.emoji) ? payload.emoji : '⚡';
+            if (!key) return;
+            io.to(`party_${key}`).emit('party:react', {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                emoji,
+                username: socket.user.username
+            });
+        });
+
         socket.on('disconnect', async () => {
+            if (socket.data.partyCode) {
+                const state = partyRoomsState.get(socket.data.partyCode);
+                if (state) {
+                    state.participants.delete(socket.id);
+                    io.to(`party_${socket.data.partyCode}`).emit('party:state', serializePartyState(socket.data.partyCode));
+                }
+            }
             logger.info(`Socket disconnected: user ${socket.user.id}`);
             try {
                 await PresenceService.setUserOffline(socket.user.id);
@@ -262,4 +377,4 @@ const getIO = () => {
     return io;
 };
 
-module.exports = { initSocket, getIO, getAllowedOrigins };
+module.exports = { initSocket, getIO, getAllowedOrigins, getPartyLiveState };

@@ -58,7 +58,7 @@ async function hydratePostStatuses(posts, viewerId) {
 
 // Get feed / explore / reels posts (paginated, privacy-filtered, batched)
 router.get('/', authenticateToken, asyncHandler(async (req, res) => {
-    const { category, mediaType, page = 1, limit = 20, sort = 'recent' } = req.query;
+    const { category, mediaType, page = 1, limit = 20, sort = 'recent', scope = 'all' } = req.query;
     const currentUserId = req.user.id;
     const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50);
     const safePage = Math.max(parseInt(page, 10) || 1, 1);
@@ -68,6 +68,11 @@ router.get('/', authenticateToken, asyncHandler(async (req, res) => {
     const allowedPrivateOwnerIds = [currentUserId, ...followingSet];
 
     const whereClause = {};
+    if (scope === 'circle') {
+        whereClause.userId = { [Op.in]: allowedPrivateOwnerIds };
+    } else if (scope === 'discover') {
+        whereClause.userId = { [Op.notIn]: [...followingSet] };
+    }
     if (category && category !== 'For You' && category !== 'All') {
         const categoryMap = {
             Videos: 'video',
@@ -92,7 +97,9 @@ router.get('/', authenticateToken, asyncHandler(async (req, res) => {
 
     const order = sort === 'popular'
         ? [['likesCount', 'DESC'], ['createdAt', 'DESC']]
-        : [['createdAt', 'DESC']];
+        : sort === 'discussed'
+            ? [['commentsCount', 'DESC'], ['createdAt', 'DESC']]
+            : [['createdAt', 'DESC']];
 
     const posts = await Post.findAll({
         where: whereClause,
@@ -428,7 +435,13 @@ router.post('/:id/comments', authenticateToken, createCommentValidation, asyncHa
             return res.status(403).json({ error: 'This post is from a private account' });
         }
 
-        const comment = await Comment.create({ postId, userId, text }, { transaction });
+        const stance = ['note', 'agree', 'counter', 'build'].includes(req.body.stance) ? req.body.stance : 'note';
+        const rawTs = req.body.timestampSec;
+        const timestampSec = rawTs !== null && rawTs !== undefined && rawTs !== '' && Number.isFinite(Number(rawTs))
+            ? Math.max(0, Math.floor(Number(rawTs)))
+            : null;
+
+        const comment = await Comment.create({ postId, userId, text, stance, timestampSec }, { transaction });
         await post.update({ commentsCount: (post.commentsCount || 0) + 1 }, { transaction });
         await recordPostMetric(postId, 'comments', 1, transaction);
 

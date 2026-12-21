@@ -3,7 +3,8 @@ import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
     FiZap,
     FiCompass,
-    FiTv,
+    FiFilm,
+    FiRadio,
     FiMessageSquare,
     FiBell,
     FiPlus,
@@ -29,10 +30,11 @@ import CreatePostModal from './CreatePostModal';
 const DOCK_ITEMS = [
     { to: '/', label: 'Lounge', icon: FiZap, exact: true, activeClass: 'bg-accent-fill text-white shadow-sm' },
     { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal-fill text-white shadow-sm' },
-    { to: '/reels', label: 'Cinema', icon: FiTv, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
-    { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-accent-fill text-white shadow-sm' },
+    { to: '/reels', label: 'Reels', icon: FiFilm, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
+    { to: '/parties', label: 'Parties', icon: FiRadio, activeClass: 'bg-accent-fill text-white shadow-sm' },
+    { to: '/messages', label: 'Rooms', icon: FiMessageSquare, badgeKey: 'messages', activeClass: 'bg-teal-fill text-white shadow-sm' },
     { to: '/ai', label: 'AI Lab', icon: FiCpu, activeClass: 'bg-plum-fill text-white shadow-sm' },
-    { to: '/analytics', label: 'Pulse', icon: FiBarChart2, activeClass: 'bg-teal-fill text-white shadow-sm' }
+    { to: '/analytics', label: 'Pulse', icon: FiBarChart2, activeClass: 'bg-plum-fill text-white shadow-sm' }
 ];
 
 export default function Layout({ children }) {
@@ -214,16 +216,16 @@ export default function Layout({ children }) {
                     <FiPlus className="w-6 h-6 stroke-[2.5]" />
                 </button>
                 <NavLink to="/reels" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-amber-fill text-[#1b1714]' : 'text-muted hover:text-ink'}`}>
-                    <FiTv className="w-5 h-5" />
+                    <FiFilm className="w-5 h-5" />
                 </NavLink>
-                <NavLink to="/messages" className={({ isActive }) => `relative p-2.5 rounded-2xl transition ${isActive ? 'bg-accent-fill text-white' : 'text-muted hover:text-ink'}`}>
+                <NavLink to="/parties" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-accent-fill text-white' : 'text-muted hover:text-ink'}`}>
+                    <FiRadio className="w-5 h-5" />
+                </NavLink>
+                <NavLink to="/messages" className={({ isActive }) => `relative p-2.5 rounded-2xl transition ${isActive ? 'bg-teal-fill text-white' : 'text-muted hover:text-ink'}`}>
                     <FiMessageSquare className="w-5 h-5" />
                     {unreadMessages > 0 && (
                         <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-amber-fill ring-2 ring-surface" />
                     )}
-                </NavLink>
-                <NavLink to="/ai" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-plum-fill text-white' : 'text-muted hover:text-ink'}`}>
-                    <FiCpu className="w-5 h-5" />
                 </NavLink>
             </nav>
 

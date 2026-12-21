@@ -109,6 +109,14 @@ const createCommentValidation = [
         .withMessage('Comment text is required')
         .isLength({ max: 500 })
         .withMessage('Comment must not exceed 500 characters'),
+    body('stance')
+        .optional({ nullable: true })
+        .isIn(['note', 'agree', 'counter', 'build'])
+        .withMessage('Invalid stance'),
+    body('timestampSec')
+        .optional({ nullable: true })
+        .isInt({ min: 0, max: 36000 })
+        .withMessage('Invalid timestamp'),
     param('id').isInt({ min: 1 }).withMessage('Post ID must be a valid number'),
     validate
 ];

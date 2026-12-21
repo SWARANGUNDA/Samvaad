@@ -8,7 +8,8 @@ import {
     FiBookOpen,
     FiCpu,
     FiCompass,
-    FiArrowRight
+    FiArrowRight,
+    FiSliders
 } from 'react-icons/fi';
 import { apiFetch } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +43,9 @@ export default function Feed() {
     const navigate = useNavigate();
 
     const [activeTab, setActiveTab] = useState('For You');
+    const [sortMode, setSortMode] = useState('recent');
+    const [scopeMode, setScopeMode] = useState('all');
+    const [mixerOpen, setMixerOpen] = useState(false);
     const [posts, setPosts] = useState([]);
     const [suggested, setSuggested] = useState([]);
     const [page, setPage] = useState(1);
@@ -59,6 +63,8 @@ export default function Feed() {
         try {
             const params = new URLSearchParams({
                 category: tab,
+                sort: sortMode,
+                scope: scopeMode,
                 page: String(pageNum),
                 limit: String(PAGE_SIZE)
             });
@@ -74,7 +80,7 @@ export default function Feed() {
             setLoading(false);
             setLoadingMore(false);
         }
-    }, []);
+    }, [sortMode, scopeMode]);
 
     useEffect(() => { fetchPosts(activeTab, 1, false); }, [activeTab, fetchPosts]);
 
@@ -175,22 +181,72 @@ export default function Feed() {
                 </Link>
             </section>
 
-            {/* Vibe Filter Ribbon */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                {VIBES.map((v) => (
+            {/* Vibe Filter Ribbon + Transparent "Tune My Lounge" Mixer */}
+            <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                        {VIBES.map((v) => (
+                            <button
+                                key={v.key}
+                                type="button"
+                                onClick={() => setActiveTab(v.key)}
+                                className={`shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-extrabold border-2 transition ${
+                                    activeTab === v.key
+                                        ? `${v.active} sticker-shadow`
+                                        : 'bg-surface text-muted border-line hover:text-ink hover:border-ink/40'
+                                }`}
+                            >
+                                {v.label}
+                            </button>
+                        ))}
+                    </div>
+
                     <button
-                        key={v.key}
                         type="button"
-                        onClick={() => setActiveTab(v.key)}
-                        className={`shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-extrabold border-2 transition ${
-                            activeTab === v.key
-                                ? `${v.active} sticker-shadow`
-                                : 'bg-surface text-muted border-line hover:text-ink hover:border-ink/40'
+                        onClick={() => setMixerOpen((v) => !v)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold border-2 transition ${
+                            mixerOpen ? 'bg-teal-fill text-white border-teal-fill' : 'bg-surface text-ink border-line hover:border-teal'
                         }`}
                     >
-                        {v.label}
+                        <FiSliders className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Tune Lounge</span>
                     </button>
-                ))}
+                </div>
+
+                {mixerOpen && (
+                    <div className="rounded-[24px] bg-surface border-2 border-teal/40 p-4 flex flex-wrap items-center justify-between gap-4 card-shadow animate-modal-in">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal mr-1">Voices:</span>
+                            {[['all', 'Everyone'], ['circle', 'My Circle'], ['discover', 'New Voices']].map(([k, label]) => (
+                                <button
+                                    key={k}
+                                    type="button"
+                                    onClick={() => setScopeMode(k)}
+                                    className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                                        scopeMode === k ? 'bg-teal-fill text-white border-teal-fill' : 'bg-subtle text-muted border-transparent hover:text-ink'
+                                    }`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-accent mr-1">Order:</span>
+                            {[['recent', 'Freshest'], ['popular', 'Most Sparked'], ['discussed', 'Hot Debates']].map(([k, label]) => (
+                                <button
+                                    key={k}
+                                    type="button"
+                                    onClick={() => setSortMode(k)}
+                                    className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                                        sortMode === k ? 'bg-accent-fill text-white border-accent-fill' : 'bg-subtle text-muted border-transparent hover:text-ink'
+                                    }`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </div>
 
             {error && (

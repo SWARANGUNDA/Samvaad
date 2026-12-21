@@ -15,6 +15,7 @@ const PostAnalytics = require('./PostAnalytics');
 const SavedPost = require('./SavedPost');
 const ChatbotConversation = require('./ChatbotConversation');
 const PasswordResetToken = require('./PasswordResetToken');
+const PartyRoom = require('./PartyRoom');
 
 // User & Post
 User.hasMany(Post, { foreignKey: 'userId', onDelete: 'CASCADE' });
@@ -101,6 +102,12 @@ ChatbotConversation.belongsTo(User, { foreignKey: 'userId' });
 User.hasMany(PasswordResetToken, { foreignKey: 'userId', onDelete: 'CASCADE' });
 PasswordResetToken.belongsTo(User, { foreignKey: 'userId' });
 
+// Watch & Listen Party Rooms
+User.hasMany(PartyRoom, { foreignKey: 'hostId', as: 'HostedParties', onDelete: 'CASCADE' });
+PartyRoom.belongsTo(User, { foreignKey: 'hostId', as: 'Host' });
+Post.hasMany(PartyRoom, { foreignKey: 'postId', onDelete: 'SET NULL' });
+PartyRoom.belongsTo(Post, { foreignKey: 'postId' });
+
 module.exports = {
     sequelize,
     User,
@@ -118,5 +125,6 @@ module.exports = {
     PostAnalytics,
     SavedPost,
     ChatbotConversation,
-    PasswordResetToken
+    PasswordResetToken,
+    PartyRoom
 };
