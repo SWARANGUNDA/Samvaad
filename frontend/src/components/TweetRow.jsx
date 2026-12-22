@@ -10,7 +10,9 @@ import {
     FiTrash2,
     FiEdit2,
     FiCheck,
-    FiX
+    FiX,
+    FiShare,
+    FiSend
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatRelativeTime, formatCount } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -70,12 +72,23 @@ function RichTweetText({ text = '', onHashtagClick, onMentionClick }) {
     );
 }
 
+function parseQuoteBlock(rawText = '') {
+    const match = rawText.match(/\n?> @([a-zA-Z0-9_]+): (.+)$/s);
+    if (!match) return { mainText: rawText, quote: null };
+    const mainText = rawText.slice(0, match.index).trim();
+    return {
+        mainText,
+        quote: { username: match[1], text: match[2].trim() }
+    };
+}
+
 export default function TweetRow({
     post: initialPost,
     onUpdated,
     onDeleted,
     onReply,
     onRepost,
+    onQuote,
     onHashtagClick,
     onMentionClick
 }) {
@@ -86,6 +99,7 @@ export default function TweetRow({
     const [post, setPost] = useState(initialPost);
     const [expanded, setExpanded] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
+    const [repostMenuOpen, setRepostMenuOpen] = useState(false);
     const [editing, setEditing] = useState(false);
     const [editText, setEditText] = useState(initialPost.caption || '');
     const [saving, setSaving] = useState(false);
@@ -129,8 +143,9 @@ export default function TweetRow({
 
     const isOwner = user?.id === post.userId || user?.id === post.User?.id;
     const rawText = post.caption || '';
+    const { mainText, quote } = parseQuoteBlock(rawText);
     const isBlog = rawText.length > 280;
-    const isLong = rawText.length > 320 || rawText.split('\n').length > 6;
+    const isLong = mainText.length > 320 || mainText.split('\n').length > 6;
     const mediaUrl = getMediaUrl(post.mediaUrl);
 
     const handleLike = async (e) => {
@@ -321,11 +336,11 @@ export default function TweetRow({
                         </form>
                     ) : (
                         <>
-                            {rawText && (
+                            {mainText && (
                                 <div className="text-[15px] leading-[1.45] text-ink dark:text-[#e7e9ea] whitespace-pre-wrap break-words">
                                     <div className={!expanded && isLong ? 'line-clamp-6' : ''}>
                                         <RichTweetText
-                                            text={rawText}
+                                            text={mainText}
                                             onHashtagClick={onHashtagClick}
                                             onMentionClick={onMentionClick}
                                         />
@@ -342,6 +357,15 @@ export default function TweetRow({
                                             {expanded ? 'Show less' : 'Show more'}
                                         </button>
                                     )}
+                                </div>
+                            )}
+
+                            {quote && (
+                                <div className="mt-2 rounded-2xl border border-line dark:border-[#2f3336] bg-subtle/40 dark:bg-[#16181c] p-3 space-y-1">
+                                    <p className="text-xs font-extrabold text-[#1d9bf0]">@{quote.username}</p>
+                                    <p className="text-sm text-ink dark:text-[#e7e9ea] leading-snug whitespace-pre-wrap line-clamp-4">
+                                        {quote.text}
+                                    </p>
                                 </div>
                             )}
 
@@ -375,20 +399,50 @@ export default function TweetRow({
                             <span>{formatCount(post.commentsCount)}</span>
                         </button>
 
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onRepost?.(post);
-                            }}
-                            title="Repost / Share"
-                            className="group inline-flex items-center gap-1.5 text-xs hover:text-[#00ba7c] transition"
-                        >
-                            <span className="p-2 rounded-full group-hover:bg-[#00ba7c]/10 transition">
-                                <FiRepeat className="w-[17px] h-[17px]" />
-                            </span>
-                            <span>{formatCount(post.sharesCount)}</span>
-                        </button>
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRepostMenuOpen((o) => !o);
+                                }}
+                                title="Repost / Quote"
+                                className="group inline-flex items-center gap-1.5 text-xs hover:text-[#00ba7c] transition"
+                            >
+                                <span className="p-2 rounded-full group-hover:bg-[#00ba7c]/10 transition">
+                                    <FiRepeat className="w-[17px] h-[17px]" />
+                                </span>
+                                <span>{formatCount(post.sharesCount)}</span>
+                            </button>
+                            {repostMenuOpen && (
+                                <div
+                                    onMouseLeave={() => setRepostMenuOpen(false)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute bottom-9 left-0 w-44 rounded-xl bg-elevated dark:bg-[#000000] border border-line dark:border-[#2f3336] pop-shadow py-1 z-30"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setRepostMenuOpen(false);
+                                            onQuote?.(post);
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-bold text-ink hover:bg-subtle dark:hover:bg-white/10 flex items-center gap-2"
+                                    >
+                                        <FiEdit2 className="w-3.5 h-3.5 text-[#00ba7c]" /> Quote Tweet
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setRepostMenuOpen(false);
+                                            onRepost?.(post);
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-bold text-ink hover:bg-subtle dark:hover:bg-white/10 flex items-center gap-2"
+                                    >
+                                        <FiSend className="w-3.5 h-3.5 text-[#1d9bf0]" /> Send in DM
+                                    </button>
+                                </div>
+                            )}
+                        </div>
 
                         <button
                             type="button"
@@ -414,18 +468,37 @@ export default function TweetRow({
                             <span>{formatCount(post.viewsCount)}</span>
                         </span>
 
-                        <button
-                            type="button"
-                            onClick={handleBookmark}
-                            title={post.isSaved ? 'Remove bookmark' : 'Bookmark'}
-                            className={`p-2 rounded-full transition ${
-                                post.isSaved
-                                    ? 'text-[#1d9bf0]'
-                                    : 'hover:text-[#1d9bf0] hover:bg-[#1d9bf0]/10'
-                            }`}
-                        >
-                            <FiBookmark className={`w-[17px] h-[17px] ${post.isSaved ? 'fill-[#1d9bf0]' : ''}`} />
-                        </button>
+                        <div className="flex items-center gap-0.5">
+                            <button
+                                type="button"
+                                onClick={handleBookmark}
+                                title={post.isSaved ? 'Remove bookmark' : 'Bookmark'}
+                                className={`p-2 rounded-full transition ${
+                                    post.isSaved
+                                        ? 'text-[#1d9bf0]'
+                                        : 'hover:text-[#1d9bf0] hover:bg-[#1d9bf0]/10'
+                                }`}
+                            >
+                                <FiBookmark className={`w-[17px] h-[17px] ${post.isSaved ? 'fill-[#1d9bf0]' : ''}`} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={async (e) => {
+                                    e.stopPropagation();
+                                    try {
+                                        await navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`);
+                                        toast.success('Link copied!');
+                                    } catch {
+                                        toast.error('Could not copy link');
+                                    }
+                                }}
+                                title="Copy link"
+                                aria-label="Copy link"
+                                className="p-2 rounded-full hover:text-[#1d9bf0] hover:bg-[#1d9bf0]/10 transition"
+                            >
+                                <FiShare className="w-[16px] h-[16px]" />
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

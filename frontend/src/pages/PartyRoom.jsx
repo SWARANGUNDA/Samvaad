@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useSocket, useSocketEvent } from '../context/SocketContext';
 import Avatar from '../components/ui/Avatar';
+import AlbumCover from '../components/AlbumCover';
 import Button from '../components/ui/Button';
 import { Spinner, EmptyState } from '../components/ui/Feedback';
 
@@ -218,12 +219,13 @@ export default function PartyRoom() {
                     }`}>
                         {isAudio ? (
                             <div className="w-full max-w-md flex flex-col items-center gap-6 text-center z-10">
-                                <div className={`w-36 h-36 rounded-full bg-gradient-to-tr from-[#ff5530] via-[#fbbf24] to-[#7c3aed] flex items-center justify-center ring-8 ring-white/10 shadow-2xl ${isPlaying ? 'animate-vinyl' : ''}`}>
-                                    <div className="w-12 h-12 rounded-full bg-vinyl ring-2 ring-white/30 flex items-center justify-center">
-                                        <FiMusic className="w-5 h-5 text-[#fbbf24]" />
-                                    </div>
+                                <div className={`w-40 h-40 rounded-3xl overflow-hidden ring-4 ring-white/15 shadow-2xl transition-transform duration-500 ${isPlaying ? 'scale-105' : 'scale-100'}`}>
+                                    <AlbumCover track={room.Post || { id: room.id, songTitle: room.title }} showLabel className="w-full h-full" />
                                 </div>
                                 <div>
+                                    <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#1db954] mb-1">
+                                        <FiMusic className="w-3 h-3" /> {isPlaying ? 'Playing in sync' : 'Paused'}
+                                    </p>
                                     <p className="font-display font-bold text-2xl text-white">{room.title}</p>
                                     <p className="text-xs text-white/65 mt-1">Play, pause, or scrub—everyone stays in sync!</p>
                                 </div>
@@ -249,15 +251,20 @@ export default function PartyRoom() {
                             />
                         )}
 
-                        {/* Floating Live Reactions */}
+                        {/* Smooth Rising Floating Live Reactions */}
                         <div className="pointer-events-none absolute inset-0 overflow-hidden">
                             {floating.map((item) => (
                                 <div
                                     key={item.id}
                                     style={{ left: `${item.left}%` }}
-                                    className="absolute bottom-6 animate-bounce text-3xl drop-shadow-lg"
+                                    className="absolute bottom-4 flex flex-col items-center animate-reaction-rise"
                                 >
-                                    {item.emoji}
+                                    <span className="text-3xl drop-shadow-lg">{item.emoji}</span>
+                                    {item.username && (
+                                        <span className="px-2 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-bold">
+                                            @{item.username}
+                                        </span>
+                                    )}
                                 </div>
                             ))}
                         </div>
