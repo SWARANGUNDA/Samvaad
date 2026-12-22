@@ -22,8 +22,10 @@ const ALLOWED_MEDIA_TYPES = new Set([
     'audio/mpeg',
     'audio/wav',
     'audio/mp4',
+    'audio/x-m4a',
     'audio/aac',
-    'audio/ogg'
+    'audio/ogg',
+    'audio/webm'
 ]);
 
 const ALLOWED_EXT_BY_MIME = {
@@ -38,8 +40,10 @@ const ALLOWED_EXT_BY_MIME = {
     'audio/mpeg': '.mp3',
     'audio/wav': '.wav',
     'audio/mp4': '.m4a',
+    'audio/x-m4a': '.m4a',
     'audio/aac': '.aac',
-    'audio/ogg': '.ogg'
+    'audio/ogg': '.ogg',
+    'audio/webm': '.webm'
 };
 
 const uploadsRoot = path.join(__dirname, '..', 'uploads');
@@ -62,7 +66,8 @@ function makeLocalStorage(folder) {
     return multer.diskStorage({
         destination: (_req, _file, cb) => cb(null, dest),
         filename: (_req, file, cb) => {
-            const ext = ALLOWED_EXT_BY_MIME[file.mimetype] || path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '';
+            const baseMime = (file.mimetype || '').split(';')[0].trim().toLowerCase();
+            const ext = ALLOWED_EXT_BY_MIME[baseMime] || path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '';
             cb(null, `${crypto.randomUUID()}${ext}`);
         }
     });
@@ -84,7 +89,8 @@ function makeStorage(folder = 'samvaad') {
 
 function makeFileFilter(allowedTypes, errorLabel) {
     return (_req, file, cb) => {
-        if (allowedTypes.has(file.mimetype)) {
+        const baseMime = (file.mimetype || '').split(';')[0].trim().toLowerCase();
+        if (allowedTypes.has(baseMime)) {
             return cb(null, true);
         }
         const err = new Error(`Unsupported file type. Allowed: ${errorLabel}`);

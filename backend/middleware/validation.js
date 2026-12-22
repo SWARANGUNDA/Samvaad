@@ -79,6 +79,8 @@ const sendMessageValidation = [
     param('id').isInt({ min: 1 }).withMessage('Conversation ID must be a valid number'),
     body('text').optional({ nullable: true }).isString().isLength({ max: 5000 }).withMessage('Message must not exceed 5000 characters'),
     body('sharedPostId').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Shared post ID must be valid'),
+    body('replyToId').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Reply message ID must be valid'),
+    body('attachments').optional({ nullable: true }).isArray({ max: 5 }).withMessage('Attachments must be an array'),
     validate
 ];
 

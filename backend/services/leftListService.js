@@ -28,6 +28,7 @@ class LeftListService {
                     m.text AS "lastMessageText",
                     m."mediaType" AS "lastMediaType",
                     m."sharedPostId" AS "lastSharedPostId",
+                    m.attachments AS "lastAttachments",
                     m."createdAt" AS "messageTime",
                     COALESCE(unread.cnt, 0)::int AS "unreadCount"
              FROM "Conversations" c
@@ -60,8 +61,10 @@ class LeftListService {
 
             directChats = users.map(user => {
                 const convo = directByPeerId.get(user.id);
+                const isVoice = convo && Array.isArray(convo.lastAttachments)
+                    && convo.lastAttachments.some(a => a && a.type === 'voice');
                 const lastMessage = convo
-                    ? (convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (convo.lastMediaType ? 'Sent an attachment' : null)))
+                    ? (convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (isVoice ? 'Voice note' : (convo.lastMediaType === 'image' ? 'Photo' : (convo.lastMediaType === 'video' ? 'Video' : (convo.lastMediaType ? 'Attachment' : null))))))
                     : null;
                 return {
                     type: 'direct',
@@ -88,6 +91,7 @@ class LeftListService {
                     m.text AS "lastMessageText",
                     m."mediaType" AS "lastMediaType",
                     m."sharedPostId" AS "lastSharedPostId",
+                    m.attachments AS "lastAttachments",
                     m."createdAt" AS "messageTime",
                     (
                         SELECT COUNT(*)::int
@@ -108,16 +112,20 @@ class LeftListService {
             { replacements: { uid }, type: sequelize.QueryTypes.SELECT }
         );
 
-        const groupChats = groupRows.map(convo => ({
-            type: 'group',
-            conversationId: convo.conversationId,
-            groupName: convo.groupName,
-            groupIcon: convo.groupIcon,
-            memberCount: convo.memberCount || 0,
-            lastMessage: convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (convo.lastMediaType ? 'Sent an attachment' : null)),
-            lastMessageAt: convo.messageTime || convo.lastMessageAt,
-            unreadCount: convo.unreadCount || 0
-        }));
+        const groupChats = groupRows.map(convo => {
+            const isVoice = Array.isArray(convo.lastAttachments)
+                && convo.lastAttachments.some(a => a && a.type === 'voice');
+            return {
+                type: 'group',
+                conversationId: convo.conversationId,
+                groupName: convo.groupName,
+                groupIcon: convo.groupIcon,
+                memberCount: convo.memberCount || 0,
+                lastMessage: convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (isVoice ? 'Voice note' : (convo.lastMediaType === 'image' ? 'Photo' : (convo.lastMediaType === 'video' ? 'Video' : (convo.lastMediaType ? 'Attachment' : null))))),
+                lastMessageAt: convo.messageTime || convo.lastMessageAt,
+                unreadCount: convo.unreadCount || 0
+            };
+        });
 
         // 4. Combine and sort by recency
         const allChats = [...directChats, ...groupChats];

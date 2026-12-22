@@ -8,10 +8,12 @@ import {
     FiPaperclip,
     FiInfo,
     FiCheck,
-    FiCheckCircle,
     FiUsers,
     FiCpu,
-    FiX
+    FiX,
+    FiMic,
+    FiCornerUpLeft,
+    FiFile
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -21,27 +23,56 @@ import { useSocket, useSocketEvent } from '../context/SocketContext';
 import Avatar from './ui/Avatar';
 import SharedPostPreview from './SharedPostPreview';
 import GroupInfoDrawer from './GroupInfoDrawer';
+import VoiceNotePlayer from './VoiceNotePlayer';
+import VoiceRecorderBar from './VoiceRecorderBar';
 import { Spinner } from './ui/Feedback';
+
+const AUDIO_EXT_RE = /\.(mp3|wav|m4a|ogg|aac|webm)(\?|#|$)/i;
+
+function getAttachmentMeta(msg) {
+    const list = Array.isArray(msg?.attachments) ? msg.attachments : [];
+    const voice = list.find((a) => a && a.type === 'voice') || null;
+    const reply = list.find((a) => a && a.type === 'reply') || null;
+    return { voice, reply };
+}
+
+function ReadTicks({ status }) {
+    if (status === 'read') {
+        return (
+            <span className="inline-flex items-center -space-x-1.5 text-teal" title="Read">
+                <FiCheck className="w-3.5 h-3.5 stroke-[2.5]" />
+                <FiCheck className="w-3.5 h-3.5 stroke-[2.5]" />
+            </span>
+        );
+    }
+    return <FiCheck className="w-3.5 h-3.5 text-muted" title="Sent" />;
+}
 
 export default function ChatWindow({ chat, onBack, onConversationCreated, onLeftGroup }) {
     const { user } = useAuth();
     const { isDark } = useTheme();
     const toast = useToast();
-    const { socket, onlineUsers, refreshCounts } = useSocket() || {};
+    const { socket, refreshCounts } = useSocket() || {};
 
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [recording, setRecording] = useState(false);
     const [showEmoji, setShowEmoji] = useState(false);
     const [showGroupInfo, setShowGroupInfo] = useState(false);
-    const [typingUsers, setTypingUsers] = useState([]);
+    const [typingUsers, setTypingUsers] = useState([]); // [{ userId, username, expiresAt }]
+    const [replyTarget, setReplyTarget] = useState(null);
+    const [highlightId, setHighlightId] = useState(null);
+    const [livePresence, setLivePresence] = useState({}); // userId -> boolean
     const [chatSummary, setChatSummary] = useState('');
     const [summarizing, setSummarizing] = useState(false);
 
     const endRef = useRef(null);
     const fileRef = useRef(null);
+    const inputRef = useRef(null);
+    const msgRefs = useRef(new Map());
     const typingStopRef = useRef(null);
     const lastTypingEmitRef = useRef(0);
 
@@ -50,29 +81,23 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
     const peer = !isGroup ? chat?.user : null;
     const title = isGroup ? chat?.groupName : (peer?.fullname || peer?.username);
     const pic = isGroup ? chat?.groupIcon : peer?.profilePic;
-    const isOnline = !isGroup && (peer?.isOnline || onlineUsers?.has(Number(peer?.id)));
+    const peerId = Number(peer?.id);
+    const isOnline = !isGroup && Boolean(
+        peer?.id && Object.prototype.hasOwnProperty.call(livePresence, peerId)
+            ? livePresence[peerId]
+            : peer?.isOnline
+    );
 
     const scrollToBottom = useCallback(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, []);
 
-    // Reset drawer & typing state when switching chats
-    useEffect(() => {
-        setShowGroupInfo(false);
-        setShowEmoji(false);
-        setTypingUsers([]);
-        setChatSummary('');
-    }, [convId, peer?.id]);
-
     // Fetch messages and mark read
     useEffect(() => {
         if (!convId) {
-            setMessages([]);
-            setLoading(false);
-            return;
+            return undefined;
         }
         let active = true;
-        setLoading(true);
         apiFetch(`/messages/conversations/${convId}/messages?limit=80`)
             .then((data) => {
                 if (active) setMessages(Array.isArray(data) ? data : []);
@@ -94,6 +119,29 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         return () => { active = false; };
     }, [convId, refreshCounts, toast]);
 
+    // Track chat switches cleanly without cascading synchronous setState warnings
+    const prevKeyRef = useRef(`${convId || ''}-${peer?.id || ''}`);
+    useEffect(() => {
+        const key = `${convId || ''}-${peer?.id || ''}`;
+        if (prevKeyRef.current === key) return;
+        prevKeyRef.current = key;
+        const id = requestAnimationFrame(() => {
+            setShowGroupInfo(false);
+            setShowEmoji(false);
+            setTypingUsers([]);
+            setReplyTarget(null);
+            setRecording(false);
+            setChatSummary('');
+            if (!convId) {
+                setMessages([]);
+                setLoading(false);
+            } else {
+                setLoading(true);
+            }
+        });
+        return () => cancelAnimationFrame(id);
+    }, [convId, peer?.id]);
+
     // Join conversation room
     useEffect(() => {
         if (!socket || !convId) return;
@@ -101,10 +149,20 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         return () => socket.emit('conversation:leave', convId);
     }, [socket, convId]);
 
-    // Scroll down on new messages
+    // Scroll down on new messages or when typing bubble appears
     useEffect(() => {
         scrollToBottom();
-    }, [messages.length, scrollToBottom]);
+    }, [messages.length, typingUsers.length, scrollToBottom]);
+
+    // Sweep stale typing indicators (in case peer disconnects mid-typing)
+    useEffect(() => {
+        if (typingUsers.length === 0) return;
+        const interval = setInterval(() => {
+            const now = Date.now();
+            setTypingUsers((prev) => prev.filter((u) => u.expiresAt > now));
+        }, 1200);
+        return () => clearInterval(interval);
+    }, [typingUsers.length]);
 
     // Cleanup typing timer on unmount
     useEffect(() => {
@@ -113,13 +171,19 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         };
     }, []);
 
-    // Live events (safe listener wrapper — never clobbers ChatList!)
+    // Live socket events
+    useSocketEvent('presence:update', ({ userId, status }) => {
+        if (!userId) return;
+        setLivePresence((prev) => ({ ...prev, [Number(userId)]: status === 'online' }));
+    });
+
     useSocketEvent('message:new', (incoming) => {
         if (!incoming) return;
-        const matchesActive = convId && Number(incoming.conversationId) === Number(convId);
-        if (!matchesActive) return;
+        if (!convId || Number(incoming.conversationId) !== Number(convId)) return;
 
         setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+        // Clear sender from typing list the moment their message lands
+        setTypingUsers((prev) => prev.filter((u) => Number(u.userId) !== Number(incoming.senderId)));
 
         if (incoming.senderId !== user?.id) {
             if (!isGroup && socket) {
@@ -142,14 +206,29 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         );
     });
 
+    useSocketEvent('conversation:read', (data) => {
+        if (Number(data.conversationId) !== Number(convId) || Number(data.readBy) === Number(user?.id)) return;
+        setMessages((prev) =>
+            prev.map((m) => (m.senderId === user?.id ? { ...m, status: 'read', readAt: data.readAt } : m))
+        );
+    });
+
     useSocketEvent('typing:start', (data) => {
-        if (Number(data.conversationId) !== Number(convId) || data.userId === user?.id) return;
-        setTypingUsers((prev) => (prev.includes(data.username || 'Someone') ? prev : [...prev, data.username || 'Someone']));
+        if (Number(data.conversationId) !== Number(convId) || Number(data.userId) === Number(user?.id)) return;
+        const entry = {
+            userId: Number(data.userId),
+            username: data.username || 'Someone',
+            expiresAt: Date.now() + 4500
+        };
+        setTypingUsers((prev) => {
+            const without = prev.filter((u) => u.userId !== entry.userId);
+            return [...without, entry];
+        });
     });
 
     useSocketEvent('typing:stop', (data) => {
         if (Number(data.conversationId) !== Number(convId)) return;
-        setTypingUsers((prev) => prev.filter((name) => name !== (data.username || 'Someone') && prev.length > 1));
+        setTypingUsers((prev) => prev.filter((u) => u.userId !== Number(data.userId)));
     });
 
     const emitTyping = () => {
@@ -162,19 +241,23 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         if (typingStopRef.current) clearTimeout(typingStopRef.current);
         typingStopRef.current = setTimeout(() => {
             socket.emit('typing:stop', { conversationId: convId });
-        }, 2000);
+        }, 2200);
     };
 
     const sendPayload = async (payload) => {
         setSending(true);
         try {
-            // Use REST when creating a brand-new conversation or when socket isn't connected
+            const enriched = {
+                ...payload,
+                ...(replyTarget ? { replyToId: replyTarget.id } : {})
+            };
+
             if (socket?.connected && convId) {
                 await new Promise((resolve, reject) => {
                     socket.emit('message:new', {
                         conversationId: convId,
                         receiverId: peer?.id,
-                        ...payload
+                        ...enriched
                     }, (ack) => {
                         if (ack?.error) reject(new Error(ack.error));
                         else resolve(ack?.data);
@@ -192,10 +275,11 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                 }
                 const saved = await apiFetch(`/messages/conversations/${targetConvId}/messages`, {
                     method: 'POST',
-                    body: payload
+                    body: enriched
                 });
                 setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
             }
+            setReplyTarget(null);
             window.dispatchEvent(new CustomEvent('samvaad:chat-refresh'));
         } catch (err) {
             toast.error(err.message || 'Message failed to send');
@@ -214,15 +298,25 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         await sendPayload({ text: trimmed });
     };
 
-    const handleFileUpload = async (file) => {
+    const handleFileUpload = async (file, extraMeta = null) => {
         if (!file) return;
         setUploading(true);
         try {
             const fd = new FormData();
             fd.append('file', file);
             const res = await apiFetch('/chat/upload', { method: 'POST', body: fd });
-            const mediaType = res.type?.startsWith('video') ? 'video' : res.type?.startsWith('image') ? 'image' : 'file';
-            await sendPayload({ mediaUrl: res.url, mediaType });
+            const isAudio = Boolean(extraMeta?.isVoice) || res.type?.startsWith('audio');
+            const mediaType = res.type?.startsWith('video') && !isAudio
+                ? 'video'
+                : res.type?.startsWith('image')
+                    ? 'image'
+                    : 'file';
+
+            await sendPayload({
+                mediaUrl: res.url,
+                mediaType,
+                ...(isAudio ? { attachments: [{ type: 'voice', durationSec: extraMeta?.durationSec || 0 }] } : {})
+            });
         } catch (err) {
             toast.error(err.message || 'Attachment upload failed');
         } finally {
@@ -230,15 +324,39 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
         }
     };
 
+    const handleVoiceSend = useCallback(async (file, durationSec) => {
+        setRecording(false);
+        await handleFileUpload(file, { isVoice: true, durationSec });
+    }, [convId, peer?.id, replyTarget]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const jumpToMessage = (messageId) => {
+        const el = msgRefs.current.get(Number(messageId));
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightId(Number(messageId));
+        setTimeout(() => setHighlightId((cur) => (cur === Number(messageId) ? null : cur)), 1600);
+    };
+
+    const handlePickReply = (msg) => {
+        setReplyTarget(msg);
+        inputRef.current?.focus();
+    };
+
+    const typingText = typingUsers.length === 1
+        ? `${typingUsers[0].username} is typing...`
+        : typingUsers.length > 1
+            ? `${typingUsers.map((u) => u.username).slice(0, 2).join(', ')} typing...`
+            : '';
+
     if (!chat) {
         return (
             <div className="hidden md:flex flex-1 flex-col items-center justify-center p-10 text-center bg-canvas/50">
                 <div className="w-16 h-16 rounded-3xl bg-accent-soft text-accent flex items-center justify-center mb-4">
                     <FiUsers className="w-8 h-8" />
                 </div>
-                <h2 className="font-display text-xl font-bold text-ink">Your Samvaad Inbox</h2>
+                <h2 className="font-display text-xl font-bold text-ink">Your Samvaad Rooms</h2>
                 <p className="mt-1.5 text-sm text-muted max-w-sm">
-                    Select a conversation on the left or create a group chat to start messaging in real time.
+                    Pick a conversation to send instant messages, voice notes, replies, and shared media.
                 </p>
             </div>
         );
@@ -266,8 +384,8 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                         <Avatar src={pic} name={title} size="sm" />
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-ink truncate">{title}</p>
-                            <p className="text-xs text-muted truncate">
-                                {typingUsers.length > 0 ? `${typingUsers.join(', ')} typing...` : `${chat.memberCount || ''} members`}
+                            <p className={`text-xs truncate ${typingText ? 'text-teal font-semibold' : 'text-muted'}`}>
+                                {typingText || `${chat.memberCount || ''} members`}
                             </p>
                         </div>
                     </button>
@@ -276,8 +394,8 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                         <Avatar src={pic} name={title} size="sm" online={isOnline} />
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-ink truncate">{title}</p>
-                            <p className="text-xs text-muted truncate">
-                                {typingUsers.length > 0 ? 'Typing...' : (isOnline ? 'Online now' : `@${peer?.username}`)}
+                            <p className={`text-xs truncate ${typingText ? 'text-teal font-semibold' : isOnline ? 'text-success font-semibold' : 'text-muted'}`}>
+                                {typingText || (isOnline ? 'Online now' : `@${peer?.username}`)}
                             </p>
                         </div>
                     </Link>
@@ -343,7 +461,7 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                 ) : messages.length === 0 ? (
                     <div className="text-center py-12 space-y-4">
                         <p className="font-display text-lg font-bold text-ink">Start the dialogue</p>
-                        <p className="text-xs text-muted">Break the ice with a quick spark:</p>
+                        <p className="text-xs text-muted">Break the ice with a quick spark or record a voice note:</p>
                         <div className="flex flex-wrap justify-center gap-2 max-w-sm mx-auto">
                             {['Hey! What are you building?', 'Loved your latest drop!', 'Got 5 mins to catch up?'].map((starter) => (
                                 <button
@@ -361,32 +479,92 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                     messages.map((msg) => {
                         const isMine = msg.senderId === user?.id;
                         const mediaUrl = getMediaUrl(msg.mediaUrl);
+                        const { voice, reply } = getAttachmentMeta(msg);
+                        const isAudioMsg = Boolean(voice) || (mediaUrl && msg.mediaType === 'file' && AUDIO_EXT_RE.test(mediaUrl));
+                        const isHighlighted = highlightId === Number(msg.id);
+
                         return (
                             <div
                                 key={msg.id}
-                                className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}
+                                ref={(node) => {
+                                    if (node) msgRefs.current.set(Number(msg.id), node);
+                                    else msgRefs.current.delete(Number(msg.id));
+                                }}
+                                className={`group flex items-end gap-2 transition-all rounded-2xl ${
+                                    isMine ? 'justify-end' : 'justify-start'
+                                } ${isHighlighted ? 'ring-2 ring-accent bg-accent-soft/40 p-1' : ''}`}
                             >
                                 {!isMine && isGroup && (
                                     <Avatar src={msg.Sender?.profilePic} name={msg.Sender?.username} size="xs" />
                                 )}
 
-                                <div className={`max-w-[78%] sm:max-w-[65%] space-y-1.5 ${isMine ? 'items-end flex flex-col' : ''}`}>
+                                {/* Reply Action on Hover (left side for my messages) */}
+                                {isMine && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePickReply(msg)}
+                                        title="Reply to message"
+                                        aria-label="Reply to message"
+                                        className="mb-5 p-1.5 rounded-full text-muted hover:text-ink hover:bg-subtle opacity-0 group-hover:opacity-100 focus:opacity-100 transition shrink-0"
+                                    >
+                                        <FiCornerUpLeft className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
+
+                                <div className={`max-w-[78%] sm:max-w-[65%] space-y-1 ${isMine ? 'items-end flex flex-col' : ''}`}>
                                     {!isMine && isGroup && msg.Sender?.username && (
                                         <span className="text-[11px] font-semibold text-muted ml-1">
                                             @{msg.Sender.username}
                                         </span>
                                     )}
 
+                                    {/* Replied-To Quote Block */}
+                                    {reply && (
+                                        <button
+                                            type="button"
+                                            onClick={() => jumpToMessage(reply.messageId)}
+                                            className={`max-w-full text-left px-3 py-1.5 rounded-xl border-l-4 text-xs transition hover:opacity-90 ${
+                                                isMine
+                                                    ? 'bg-accent-soft/90 border-accent text-ink'
+                                                    : 'bg-subtle border-teal text-ink'
+                                            }`}
+                                        >
+                                            <p className={`font-extrabold text-[10px] ${isMine ? 'text-accent' : 'text-teal'}`}>
+                                                @{reply.senderUsername}
+                                            </p>
+                                            <p className="text-muted truncate max-w-[220px]">
+                                                {reply.text || (reply.isVoice ? 'Voice note' : reply.mediaType === 'image' ? 'Photo' : reply.mediaType === 'video' ? 'Video' : 'Attachment')}
+                                            </p>
+                                        </button>
+                                    )}
+
                                     {msg.SharedPost && <SharedPostPreview post={msg.SharedPost} />}
 
                                     {mediaUrl && (
-                                        <div className="rounded-2xl overflow-hidden border border-line bg-black/90 max-w-xs">
-                                            {msg.mediaType === 'video' ? (
+                                        isAudioMsg ? (
+                                            <VoiceNotePlayer
+                                                src={mediaUrl}
+                                                durationHint={voice?.durationSec || 0}
+                                                isMine={isMine}
+                                            />
+                                        ) : msg.mediaType === 'video' ? (
+                                            <div className="rounded-2xl overflow-hidden border border-line bg-black/90 max-w-xs">
                                                 <video src={mediaUrl} controls className="max-h-64 w-full object-contain" />
-                                            ) : (
+                                            </div>
+                                        ) : msg.mediaType === 'image' ? (
+                                            <div className="rounded-2xl overflow-hidden border border-line bg-black/90 max-w-xs">
                                                 <img src={mediaUrl} alt="Attachment" className="max-h-64 w-full object-cover" />
-                                            )}
-                                        </div>
+                                            </div>
+                                        ) : (
+                                            <a
+                                                href={mediaUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-surface border-2 border-line text-xs font-bold text-ink hover:border-teal transition"
+                                            >
+                                                <FiFile className="w-4 h-4 text-teal" /> Download attachment
+                                            </a>
+                                        )
                                     )}
 
                                     {msg.text && (
@@ -401,23 +579,72 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                                         </div>
                                     )}
 
-                                    <div className="flex items-center gap-1 text-[10px] text-muted px-1">
+                                    <div className="flex items-center gap-1.5 text-[10px] text-muted px-1">
                                         <span>
                                             {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </span>
-                                        {isMine && !isGroup && (
-                                            msg.status === 'read'
-                                                ? <FiCheckCircle className="w-3 h-3 text-accent" title="Read" />
-                                                : <FiCheck className="w-3 h-3" title="Sent" />
-                                        )}
+                                        {isMine && !isGroup && <ReadTicks status={msg.status} />}
                                     </div>
                                 </div>
+
+                                {/* Reply Action on Hover (right side for peer messages) */}
+                                {!isMine && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePickReply(msg)}
+                                        title="Reply to message"
+                                        aria-label="Reply to message"
+                                        className="mb-5 p-1.5 rounded-full text-muted hover:text-ink hover:bg-subtle opacity-0 group-hover:opacity-100 focus:opacity-100 transition shrink-0"
+                                    >
+                                        <FiCornerUpLeft className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
                             </div>
                         );
                     })
                 )}
+
+                {/* Animated Live Typing Bubble */}
+                {typingUsers.length > 0 && (
+                    <div className="flex items-center gap-2">
+                        <div className="px-4 py-2.5 rounded-2xl rounded-bl-sm bg-surface border-2 border-line inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-teal animate-bounce [animation-delay:-0.2s]" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-teal animate-bounce [animation-delay:-0.1s]" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-teal animate-bounce" />
+                            </span>
+                            <span className="text-[11px] font-semibold text-muted">{typingText}</span>
+                        </div>
+                    </div>
+                )}
+
                 <div ref={endRef} />
             </div>
+
+            {/* Reply Preview Strip above Composer */}
+            {replyTarget && (
+                <div className="px-4 py-2 bg-subtle border-t border-line flex items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0 border-l-4 border-accent pl-2.5">
+                        <FiCornerUpLeft className="w-3.5 h-3.5 text-accent shrink-0" />
+                        <div className="min-w-0">
+                            <p className="text-[11px] font-extrabold text-accent">
+                                Replying to @{replyTarget.Sender?.username || (replyTarget.senderId === user?.id ? user?.username : 'user')}
+                            </p>
+                            <p className="text-xs text-muted truncate">
+                                {replyTarget.text || (getAttachmentMeta(replyTarget).voice ? 'Voice note' : replyTarget.mediaType === 'image' ? 'Photo' : replyTarget.mediaType === 'video' ? 'Video' : 'Attachment')}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setReplyTarget(null)}
+                        aria-label="Cancel reply"
+                        className="p-1 rounded-full text-muted hover:text-ink"
+                    >
+                        <FiX className="w-4 h-4" />
+                    </button>
+                </div>
+            )}
 
             {/* Emoji Picker Popover */}
             {showEmoji && (
@@ -433,59 +660,86 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
 
             {/* Composer */}
             <form onSubmit={handleSend} className="px-3 sm:px-4 py-3 bg-surface border-t border-line flex items-center gap-2 shrink-0">
-                <button
-                    type="button"
-                    onClick={() => setShowEmoji((v) => !v)}
-                    aria-label="Emoji picker"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition shrink-0"
-                >
-                    <FiSmile className="w-5 h-5" />
-                </button>
+                {recording ? (
+                    <VoiceRecorderBar
+                        onSend={handleVoiceSend}
+                        onCancel={() => setRecording(false)}
+                        onError={(msg) => toast.error(msg)}
+                    />
+                ) : (
+                    <>
+                        <button
+                            type="button"
+                            onClick={() => setShowEmoji((v) => !v)}
+                            aria-label="Emoji picker"
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition shrink-0"
+                        >
+                            <FiSmile className="w-5 h-5" />
+                        </button>
 
-                <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => fileRef.current?.click()}
-                    aria-label="Attach media"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition shrink-0"
-                >
-                    {uploading ? (
-                        <span className="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin" />
-                    ) : (
-                        <FiPaperclip className="w-5 h-5" />
-                    )}
-                </button>
-                <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*,video/*,audio/*"
-                    className="hidden"
-                    onChange={(e) => {
-                        handleFileUpload(e.target.files?.[0]);
-                        e.target.value = '';
-                    }}
-                />
+                        <button
+                            type="button"
+                            disabled={uploading}
+                            onClick={() => fileRef.current?.click()}
+                            aria-label="Attach media"
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition shrink-0"
+                        >
+                            {uploading ? (
+                                <span className="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+                            ) : (
+                                <FiPaperclip className="w-5 h-5" />
+                            )}
+                        </button>
+                        <input
+                            ref={fileRef}
+                            type="file"
+                            accept="image/*,video/*,audio/*"
+                            className="hidden"
+                            onChange={(e) => {
+                                handleFileUpload(e.target.files?.[0]);
+                                e.target.value = '';
+                            }}
+                        />
 
-                <input
-                    type="text"
-                    value={text}
-                    onChange={(e) => {
-                        setText(e.target.value);
-                        emitTyping();
-                    }}
-                    placeholder="Write a message..."
-                    maxLength={5000}
-                    className="flex-1 min-w-0 px-4 py-2.5 rounded-2xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
-                />
+                        <input
+                            ref={inputRef}
+                            type="text"
+                            value={text}
+                            onChange={(e) => {
+                                setText(e.target.value);
+                                emitTyping();
+                            }}
+                            placeholder={replyTarget ? 'Write a reply...' : 'Write a message...'}
+                            maxLength={5000}
+                            className="flex-1 min-w-0 px-4 py-2.5 rounded-2xl bg-subtle text-ink placeholder:text-muted text-sm outline-none focus:ring-2 focus:ring-accent"
+                        />
 
-                <button
-                    type="submit"
-                    disabled={!text.trim() || sending}
-                    aria-label="Send message"
-                    className="w-10 h-10 rounded-full bg-accent-fill text-white flex items-center justify-center hover:bg-accent-fill-hover disabled:opacity-45 transition shrink-0 active:scale-95"
-                >
-                    <FiSend className="w-4 h-4" />
-                </button>
+                        {text.trim() ? (
+                            <button
+                                type="submit"
+                                disabled={sending}
+                                aria-label="Send message"
+                                className="w-10 h-10 rounded-full bg-accent-fill text-white flex items-center justify-center hover:bg-accent-fill-hover disabled:opacity-45 transition shrink-0 active:scale-95"
+                            >
+                                <FiSend className="w-4 h-4" />
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                disabled={uploading || sending}
+                                onClick={() => {
+                                    setShowEmoji(false);
+                                    setRecording(true);
+                                }}
+                                title="Record voice note"
+                                aria-label="Record voice note"
+                                className="w-10 h-10 rounded-full bg-teal-fill text-white flex items-center justify-center hover:opacity-90 disabled:opacity-45 transition shrink-0 active:scale-95"
+                            >
+                                <FiMic className="w-4 h-4" />
+                            </button>
+                        )}
+                    </>
+                )}
             </form>
 
             {showGroupInfo && isGroup && (

@@ -23,7 +23,8 @@ router.post(
         const url = extractUploadedUrl(req.file);
         if (!url) return res.status(500).json({ error: 'Upload succeeded but no URL was returned' });
 
-        res.json({ url, type: req.file.mimetype });
+        const cleanType = (req.file.mimetype || '').split(';')[0].trim().toLowerCase();
+        res.json({ url, type: cleanType });
     })
 );
 

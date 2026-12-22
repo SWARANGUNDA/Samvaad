@@ -11,6 +11,8 @@ let io;
 
 // Live in-memory playback & chat state per active Watch/Listen Party code
 const partyRoomsState = new Map();
+// Track active socket count per user so closing one tab keeps them online
+const userSocketCounts = new Map();
 
 function ensurePartyState(code) {
     const key = String(code || '').toUpperCase();
@@ -111,9 +113,14 @@ const initSocket = async (server) => {
         logger.info(`Socket connected: user ${socket.user.id}`);
         socket.join(`user_${socket.user.id}`);
 
+        const prevCount = userSocketCounts.get(socket.user.id) || 0;
+        userSocketCounts.set(socket.user.id, prevCount + 1);
+
         try {
             await PresenceService.setUserOnline(socket.user.id);
-            socket.broadcast.emit('presence:update', { userId: socket.user.id, status: 'online' });
+            if (prevCount === 0) {
+                socket.broadcast.emit('presence:update', { userId: socket.user.id, status: 'online' });
+            }
         } catch (err) {
             logger.warn(`Presence online update failed: ${err.message}`);
         }
@@ -155,7 +162,7 @@ const initSocket = async (server) => {
         // Send a new message
         socket.on('message:new', async (payload = {}, ack) => {
             try {
-                const { conversationId, receiverId, text, mediaUrl, mediaType, sharedPostId, clientMessageId } = payload;
+                const { conversationId, receiverId, text, mediaUrl, mediaType, sharedPostId, clientMessageId, replyToId, attachments } = payload;
 
                 if (!text?.trim() && !mediaUrl && !sharedPostId) {
                     if (typeof ack === 'function') ack({ error: 'Message must have text, media, or shared post' });
@@ -170,13 +177,16 @@ const initSocket = async (server) => {
                     mediaType,
                     conversationId,
                     sharedPostId,
-                    clientMessageId
+                    clientMessageId,
+                    replyToId,
+                    attachments
                 });
 
                 const memberIds = await chatService.getConversationMemberIds(conversation.id);
+                const isVoice = Array.isArray(fullMessage.attachments) && fullMessage.attachments.some(a => a && a.type === 'voice');
                 const preview = text?.trim()
                     ? text.trim().slice(0, 80)
-                    : (sharedPostId ? 'Shared a post' : 'Sent an attachment');
+                    : (sharedPostId ? 'Shared a post' : (isVoice ? 'Sent a voice note' : 'Sent an attachment'));
 
                 // Emit once to each member's user room + conversation room
                 memberIds.forEach(memberId => {
@@ -263,7 +273,8 @@ const initSocket = async (server) => {
             if (!allowed) return;
             socket.to(`conversation_${convId}`).emit('typing:stop', {
                 conversationId: convId,
-                userId: socket.user.id
+                userId: socket.user.id,
+                username: socket.user.username
             });
         });
 
@@ -358,11 +369,17 @@ const initSocket = async (server) => {
                 }
             }
             logger.info(`Socket disconnected: user ${socket.user.id}`);
-            try {
-                await PresenceService.setUserOffline(socket.user.id);
-                socket.broadcast.emit('presence:update', { userId: socket.user.id, status: 'offline' });
-            } catch {
-                // Non-fatal
+            const nextCount = Math.max(0, (userSocketCounts.get(socket.user.id) || 1) - 1);
+            if (nextCount === 0) {
+                userSocketCounts.delete(socket.user.id);
+                try {
+                    await PresenceService.setUserOffline(socket.user.id);
+                    socket.broadcast.emit('presence:update', { userId: socket.user.id, status: 'offline' });
+                } catch {
+                    // Non-fatal
+                }
+            } else {
+                userSocketCounts.set(socket.user.id, nextCount);
             }
         });
     });

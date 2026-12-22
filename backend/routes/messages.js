@@ -129,15 +129,22 @@ router.put('/conversations/:id/mark-read', authenticateToken, asyncHandler(async
     if (io) {
         const unreadCount = await chatService.getUnreadTotal(req.user.id);
         io.to(`user_${req.user.id}`).emit('message:count:update', { count: unreadCount });
+        if (updatedCount > 0) {
+            io.to(`conversation_${conversationId}`).emit('conversation:read', {
+                conversationId,
+                readBy: req.user.id,
+                readAt: new Date().toISOString()
+            });
+        }
     }
 
     res.json({ success: true, updatedCount });
 }));
 
-// Send a message (membership verified, supports text, media, sharedPostId)
+// Send a message (membership verified, supports text, media, voice notes, replies, sharedPostId)
 router.post('/conversations/:id/messages', authenticateToken, sendMessageValidation, asyncHandler(async (req, res) => {
     const conversationId = Number(req.params.id);
-    const { text, mediaUrl, mediaType, sharedPostId } = req.body;
+    const { text, mediaUrl, mediaType, sharedPostId, replyToId, attachments } = req.body;
 
     if (!text?.trim() && !mediaUrl && !sharedPostId) {
         return res.status(400).json({ error: 'Message must contain text, media, or a shared post' });
@@ -149,14 +156,17 @@ router.post('/conversations/:id/messages', authenticateToken, sendMessageValidat
         text,
         mediaUrl,
         mediaType,
-        sharedPostId
+        sharedPostId,
+        replyToId,
+        attachments
     });
 
     const memberIds = await chatService.getConversationMemberIds(conversation.id);
     const io = req.app.get('io');
+    const isVoice = Array.isArray(fullMessage.attachments) && fullMessage.attachments.some(a => a && a.type === 'voice');
     const preview = text?.trim()
         ? text.trim().slice(0, 80)
-        : (sharedPostId ? 'Shared a post' : 'Sent an attachment');
+        : (sharedPostId ? 'Shared a post' : (isVoice ? 'Sent a voice note' : 'Sent an attachment'));
 
     for (const memberId of memberIds) {
         if (io) {

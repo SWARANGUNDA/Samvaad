@@ -161,7 +161,7 @@ class ChatService {
         }
     }
 
-    async sendMessage({ senderId, receiverId, text, mediaUrl, mediaType, conversationId, sharedPostId, clientMessageId }) {
+    async sendMessage({ senderId, receiverId, text, mediaUrl, mediaType, conversationId, sharedPostId, clientMessageId, replyToId, attachments }) {
         const transaction = await sequelize.transaction();
         try {
             const sid = Number(senderId);
@@ -217,6 +217,41 @@ class ChatService {
                 }
             }
 
+            // Build validated attachments JSONB array (supports voice note duration & server-verified reply quote)
+            const safeAttachments = [];
+            if (Array.isArray(attachments)) {
+                for (const item of attachments.slice(0, 5)) {
+                    if (item && item.type === 'voice') {
+                        const dur = Number(item.durationSec);
+                        safeAttachments.push({
+                            type: 'voice',
+                            durationSec: Number.isFinite(dur) ? Math.max(0, Math.min(3600, Math.round(dur))) : 0
+                        });
+                    }
+                }
+            }
+
+            if (replyToId) {
+                const parent = await Message.findOne({
+                    where: { id: Number(replyToId), conversationId: conversation.id },
+                    include: [{ model: User, as: 'Sender', attributes: ['id', 'username', 'fullname'] }],
+                    transaction
+                });
+                if (parent) {
+                    const parentIsVoice = Array.isArray(parent.attachments)
+                        && parent.attachments.some((a) => a && a.type === 'voice');
+                    safeAttachments.push({
+                        type: 'reply',
+                        messageId: parent.id,
+                        senderId: parent.senderId,
+                        senderUsername: parent.Sender?.username || 'user',
+                        text: parent.text ? parent.text.slice(0, 160) : null,
+                        mediaType: parent.mediaType || null,
+                        isVoice: parentIsVoice
+                    });
+                }
+            }
+
             const message = await Message.create({
                 conversationId: conversation.id,
                 senderId: sid,
@@ -226,6 +261,7 @@ class ChatService {
                 mediaType: cleanMediaType,
                 sharedPostId: sharedPostId ? Number(sharedPostId) : null,
                 clientMessageId: clientMessageId || null,
+                attachments: safeAttachments,
                 status: 'sent'
             }, { transaction });
 
