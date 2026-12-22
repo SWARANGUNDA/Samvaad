@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -19,7 +19,6 @@ const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
-const Feed = lazy(() => import('./components/Feed'));
 const Explore = lazy(() => import('./pages/Explore'));
 const FullView = lazy(() => import('./pages/FullView'));
 const Parties = lazy(() => import('./pages/Parties'));
@@ -72,8 +71,8 @@ export default function App() {
                                             <Route path="/reset-password" element={<ResetPassword />} />
 
                                             {/* Core App */}
-                                            <Route path="/" element={<ProtectedLayout><Feed /></ProtectedLayout>} />
-                                            <Route path="/explore" element={<ProtectedLayout><Explore /></ProtectedLayout>} />
+                                            <Route path="/" element={<ProtectedLayout><Explore /></ProtectedLayout>} />
+                                            <Route path="/explore" element={<Navigate to="/" replace />} />
                                             <Route path="/reels" element={<ProtectedRoute><FullView mode="reels" /></ProtectedRoute>} />
                                             <Route path="/music" element={<ProtectedLayout><Music /></ProtectedLayout>} />
                                             <Route path="/tweets" element={<ProtectedLayout><Tweets /></ProtectedLayout>} />

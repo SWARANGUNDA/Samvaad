@@ -18,6 +18,7 @@ import {
     FiX
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatCount } from '../config/api';
+import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useToast } from '../context/ToastContext';
 import AlbumCover from '../components/AlbumCover';
@@ -58,7 +59,15 @@ function ReelHoverPreview({ url, className = 'w-full h-full object-cover' }) {
     );
 }
 
+function getGreeting() {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+}
+
 export default function Explore() {
+    const { user } = useAuth();
     const music = useMusic();
     const toast = useToast();
     const navigate = useNavigate();
@@ -66,6 +75,7 @@ export default function Explore() {
     const [activeCategory, setActiveCategory] = useState('For You');
     const [activeTag, setActiveTag] = useState('');
     const [sort, setSort] = useState('popular');
+    const [scope, setScope] = useState('all'); // 'all' | 'circle' | 'discover'
     const [posts, setPosts] = useState([]);
     const [allPosts, setAllPosts] = useState([]); // Full mixed pool for Hero, Pulse Strip, Hashtags, Rising Creators & Hidden Gems
     const [parties, setParties] = useState([]);
@@ -99,19 +109,28 @@ export default function Explore() {
         setLoading(true);
         setError('');
         try {
-            const params = new URLSearchParams({ category: activeCategory, sort, limit: '36' });
+            const params = new URLSearchParams({ category: activeCategory, sort, scope, limit: '36' });
             const data = await apiFetch(`/posts?${params.toString()}`);
             setPosts(Array.isArray(data) ? data : []);
         } catch (err) {
-            setError(err.message || 'Could not load Discover hub');
+            setError(err.message || 'Could not load Home');
             setPosts([]);
         } finally {
             setLoading(false);
         }
-    }, [activeCategory, sort]);
+    }, [activeCategory, sort, scope]);
 
     useEffect(() => { loadFrontPage(); }, [loadFrontPage]);
     useEffect(() => { loadPosts(); }, [loadPosts]);
+
+    useEffect(() => {
+        const onCreated = () => {
+            loadFrontPage();
+            loadPosts();
+        };
+        window.addEventListener('samvaad:post-created', onCreated);
+        return () => window.removeEventListener('samvaad:post-created', onCreated);
+    }, [loadFrontPage, loadPosts]);
 
     // Debounced live creator search
     useEffect(() => {
@@ -398,17 +417,38 @@ export default function Explore() {
     return (
         <div className={`relative min-h-screen bg-gradient-to-b ${currentTopic.wash} transition-colors duration-500`}>
             <div className="max-w-[1380px] mx-auto px-3 sm:px-6 pt-5 pb-16 space-y-8">
-                {/* Editorial Header + Search + Surprise Me */}
+                {/* Editorial Header + Scope Mixer + Search + Surprise Me */}
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
                     <div>
-                        <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal">Editorial Front Page</p>
+                        <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal">
+                            {getGreeting()}{user?.username ? `, @${user.username}` : ''}
+                        </p>
                         <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight text-ink mt-1">
-                            Discover Samvaad
+                            Home
                         </h1>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="relative flex-1 sm:flex-none sm:w-64">
+                        <div className="inline-flex p-1 rounded-full bg-subtle border border-line">
+                            {[
+                                ['all', 'Everyone'],
+                                ['circle', 'Circle'],
+                                ['discover', 'New Voices']
+                            ].map(([val, label]) => (
+                                <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => setScope(val)}
+                                    className={`px-3 py-1 rounded-full text-xs font-extrabold transition ${
+                                        scope === val ? 'bg-accent-fill text-white shadow-sm' : 'text-muted hover:text-ink'
+                                    }`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="relative flex-1 sm:flex-none sm:w-56">
                             <FiSearch className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                             <input
                                 type="text"

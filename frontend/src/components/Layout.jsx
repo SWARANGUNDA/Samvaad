@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-    FiZap,
-    FiCompass,
+    FiHome,
     FiFilm,
     FiRadio,
     FiMusic,
@@ -31,8 +30,7 @@ import SearchDrawer from './SearchDrawer';
 import CreatePostModal from './CreatePostModal';
 
 const DOCK_ITEMS = [
-    { to: '/', label: 'Lounge', icon: FiZap, exact: true, activeClass: 'bg-accent-fill text-white shadow-sm' },
-    { to: '/explore', label: 'Discover', icon: FiCompass, activeClass: 'bg-teal-fill text-white shadow-sm' },
+    { to: '/', label: 'Home', icon: FiHome, exact: true, activeClass: 'bg-accent-fill text-white shadow-sm' },
     { to: '/reels', label: 'Reels', icon: FiFilm, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
     { to: '/music', label: 'Music', icon: FiMusic, activeClass: 'bg-[#1db954] text-black shadow-sm' },
     { to: '/tweets', label: 'Tweets', icon: FiFeather, activeClass: 'bg-[#1d9bf0] text-white shadow-sm' },
@@ -96,7 +94,7 @@ export default function Layout({ children }) {
                                     to={item.to}
                                     end={item.exact}
                                     className={({ isActive }) =>
-                                        `relative inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                                        `relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-bold transition-all ${
                                             isActive
                                                 ? item.activeClass
                                                 : 'text-muted hover:text-ink hover:bg-surface/70'
@@ -104,7 +102,7 @@ export default function Layout({ children }) {
                                     }
                                 >
                                     <Icon className="w-4 h-4 shrink-0" />
-                                    <span className="hidden xl:inline">{item.label}</span>
+                                    <span className="hidden lg:inline">{item.label}</span>
                                     {badge > 0 && (
                                         <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-plum-fill text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
                                             {badge > 9 ? '9+' : badge}
@@ -185,9 +183,6 @@ export default function Layout({ children }) {
                                         <Link to="/parties" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiRadio className="w-4 h-4 text-accent" /> Watch &amp; Listen Parties
                                         </Link>
-                                        <Link to="/tweets" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
-                                            <FiFeather className="w-4 h-4 text-[#1d9bf0]" /> Tweets &amp; Blogs
-                                        </Link>
                                         <Link to="/history" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiClock className="w-4 h-4 text-teal" /> Activity Vault
                                         </Link>
@@ -223,10 +218,10 @@ export default function Layout({ children }) {
             {/* Mobile Floating Bottom Pill Dock */}
             <nav className="md:hidden fixed bottom-3 inset-x-3 z-40 dock-glass border border-line rounded-[26px] h-16 px-2 flex items-center justify-around pop-shadow">
                 <NavLink to="/" end className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-accent-fill text-white' : 'text-muted hover:text-ink'}`}>
-                    <FiZap className="w-5 h-5" />
+                    <FiHome className="w-5 h-5" />
                 </NavLink>
-                <NavLink to="/explore" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-teal-fill text-white' : 'text-muted hover:text-ink'}`}>
-                    <FiCompass className="w-5 h-5" />
+                <NavLink to="/tweets" className={({ isActive }) => `p-2.5 rounded-2xl transition ${isActive ? 'bg-[#1d9bf0] text-white' : 'text-muted hover:text-ink'}`}>
+                    <FiFeather className="w-5 h-5" />
                 </NavLink>
                 <button
                     type="button"
