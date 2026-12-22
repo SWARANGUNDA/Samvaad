@@ -111,6 +111,7 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/chatbot', require('./routes/chatbot'));
 app.use('/api/parties', require('./routes/parties'));
 app.use('/api/playlists', require('./routes/playlists'));
+app.use('/api/media', require('./routes/media'));
 
 // Metrics endpoint (protected in production via METRICS_TOKEN)
 app.get('/metrics', async (req, res) => {

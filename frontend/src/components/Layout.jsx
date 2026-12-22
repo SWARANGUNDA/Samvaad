@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
     FiHome,
     FiFilm,
+    FiPlayCircle,
     FiRadio,
     FiMusic,
     FiFeather,
@@ -31,6 +32,7 @@ import CreatePostModal from './CreatePostModal';
 
 const DOCK_ITEMS = [
     { to: '/', label: 'Home', icon: FiHome, exact: true, activeClass: 'bg-accent-fill text-white shadow-sm' },
+    { to: '/videos', label: 'Videos', icon: FiPlayCircle, activeClass: 'bg-[#ff0033] text-white shadow-sm' },
     { to: '/reels', label: 'Reels', icon: FiFilm, activeClass: 'bg-amber-fill text-[#1b1714] shadow-sm' },
     { to: '/music', label: 'Music', icon: FiMusic, activeClass: 'bg-[#1db954] text-black shadow-sm' },
     { to: '/tweets', label: 'Tweets', icon: FiFeather, activeClass: 'bg-[#1d9bf0] text-white shadow-sm' },
@@ -58,6 +60,18 @@ export default function Layout({ children }) {
     const isTweetsWorkspace = location.pathname === '/tweets';
     const hasPlayer = Boolean(music?.currentTrack);
     const getBadge = (key) => (key === 'messages' ? unreadMessages : 0);
+
+    // Global Ctrl+K / Cmd+K shortcut to open Unified & Web Search
+    useEffect(() => {
+        const onKey = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setSearchOpen((v) => !v);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
 
     const handleLogout = async () => {
         setMenuOpen(false);
@@ -94,7 +108,7 @@ export default function Layout({ children }) {
                                     to={item.to}
                                     end={item.exact}
                                     className={({ isActive }) =>
-                                        `relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-bold transition-all ${
+                                        `relative inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-xl text-xs font-bold transition-all ${
                                             isActive
                                                 ? item.activeClass
                                                 : 'text-muted hover:text-ink hover:bg-surface/70'
@@ -102,7 +116,7 @@ export default function Layout({ children }) {
                                     }
                                 >
                                     <Icon className="w-4 h-4 shrink-0" />
-                                    <span className="hidden lg:inline">{item.label}</span>
+                                    <span className="hidden xl:inline">{item.label}</span>
                                     {badge > 0 && (
                                         <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-plum-fill text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-surface">
                                             {badge > 9 ? '9+' : badge}
@@ -118,12 +132,13 @@ export default function Layout({ children }) {
                         <button
                             type="button"
                             onClick={() => setSearchOpen(true)}
-                            aria-label="Search Samvaad"
-                            title="Search people"
+                            aria-label="Search Samvaad, videos & web"
+                            title="Unified Search (Ctrl+K)"
                             className="h-10 px-2.5 lg:px-3 rounded-xl bg-subtle/90 hover:bg-line/70 border border-line/70 text-muted hover:text-ink flex items-center gap-2 text-xs font-semibold transition"
                         >
                             <FiSearch className="w-4 h-4" />
-                            <span className="hidden xl:inline">Find people</span>
+                            <span className="hidden xl:inline">Search</span>
+                            <kbd className="hidden xl:inline px-1.5 py-0.5 rounded bg-surface border border-line text-[10px] font-mono text-muted">Ctrl K</kbd>
                         </button>
 
                         <Link
@@ -182,6 +197,9 @@ export default function Layout({ children }) {
                                         </Link>
                                         <Link to="/parties" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiRadio className="w-4 h-4 text-accent" /> Watch &amp; Listen Parties
+                                        </Link>
+                                        <Link to="/videos" onClick={() => setMenuOpen(false)} className="md:hidden flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
+                                            <FiPlayCircle className="w-4 h-4 text-[#ff0033]" /> Videos Hub
                                         </Link>
                                         <Link to="/history" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle">
                                             <FiClock className="w-4 h-4 text-teal" /> Activity Vault
