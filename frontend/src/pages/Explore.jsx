@@ -5,8 +5,6 @@ import {
     FiZap,
     FiMessageSquare,
     FiPlay,
-    FiPause,
-    FiMusic,
     FiFeather,
     FiCompass,
     FiImage,
@@ -15,13 +13,12 @@ import {
     FiShuffle,
     FiBookmark,
     FiArrowRight,
-    FiX
+    FiX,
+    FiCpu
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatCount } from '../config/api';
 import { useAuth } from '../context/AuthContext';
-import { useMusic } from '../context/MusicContext';
 import { useToast } from '../context/ToastContext';
-import AlbumCover from '../components/AlbumCover';
 import PostDetailModal from '../components/PostDetailModal';
 import DialogueDrawer from '../components/DialogueDrawer';
 import Avatar from '../components/ui/Avatar';
@@ -33,7 +30,6 @@ const TOPICS = [
     { key: 'For You', label: 'All Vibes', icon: FiCompass, active: 'bg-ink text-canvas', wash: 'from-accent/15 via-teal/10 to-transparent' },
     { key: 'Photos', label: 'Visuals', icon: FiImage, active: 'bg-accent-fill text-white', wash: 'from-accent/20 via-amber/10 to-transparent' },
     { key: 'Videos', label: 'Reels', icon: FiPlay, active: 'bg-amber-fill text-[#1b1714]', wash: 'from-amber/20 via-accent/10 to-transparent' },
-    { key: 'Music', label: 'Music', icon: FiMusic, active: 'bg-[#1db954] text-black', wash: 'from-[#1db954]/20 via-teal/10 to-transparent' },
     { key: 'Blogs', label: 'Tweets', icon: FiFeather, active: 'bg-[#1d9bf0] text-white', wash: 'from-[#1d9bf0]/20 via-plum/10 to-transparent' }
 ];
 
@@ -68,7 +64,6 @@ function getGreeting() {
 
 export default function Explore() {
     const { user } = useAuth();
-    const music = useMusic();
     const toast = useToast();
     const navigate = useNavigate();
 
@@ -166,11 +161,6 @@ export default function Explore() {
         return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 6);
     }, [allPosts]);
 
-    const topTrack = useMemo(() => {
-        const tracks = allPosts.filter((p) => (p.mediaType === 'audio' || p.category === 'music') && p.mediaUrl);
-        return tracks.sort((a, b) => (b.viewsCount || 0) - (a.viewsCount || 0))[0] || null;
-    }, [allPosts]);
-
     const spotlightPost = useMemo(() => {
         const visuals = allPosts.filter((p) => (p.mediaType === 'image' || p.mediaType === 'video') && p.mediaUrl && p.category !== 'blog');
         return visuals[0] || allPosts[0] || null;
@@ -214,13 +204,9 @@ export default function Explore() {
         if (!post) return;
         const url = getMediaUrl(post.mediaUrl);
         const isVideo = post.mediaType === 'video' || post.category === 'video';
-        const isAudio = post.mediaType === 'audio' || post.category === 'music';
         const isTweet = post.category === 'blog' && !url;
 
-        if (isAudio && url) {
-            const queue = allPosts.filter((p) => (p.mediaType === 'audio' || p.category === 'music') && p.mediaUrl);
-            music?.playTrack(post, queue, 'Discover');
-        } else if (isVideo) {
+        if (isVideo) {
             navigate('/reels');
         } else if (isTweet) {
             setDialoguePost(post);
@@ -273,9 +259,7 @@ export default function Explore() {
     const renderSmartCard = (post, extraClass = '') => {
         const url = getMediaUrl(post.mediaUrl);
         const isVideo = post.mediaType === 'video' || post.category === 'video';
-        const isAudio = post.mediaType === 'audio' || post.category === 'music';
         const isTweet = post.category === 'blog' && !url;
-        const isThisPlaying = isAudio && music?.currentTrack?.id === post.id && music?.isPlaying;
 
         return (
             <article
@@ -286,26 +270,7 @@ export default function Explore() {
                 onKeyDown={(e) => e.key === 'Enter' && openSmart(post)}
                 className={`group relative rounded-[26px] overflow-hidden border-2 border-line bg-surface card-shadow cursor-pointer transition-all hover:-translate-y-1 flex flex-col justify-between ${extraClass}`}
             >
-                {isAudio ? (
-                    <div className="p-3.5 space-y-2.5 flex-1 min-h-0 flex flex-col">
-                        <div className="relative flex-1 min-h-[120px] rounded-2xl overflow-hidden shadow-md">
-                            <AlbumCover track={post} showLabel className="w-full h-full" />
-                            <span
-                                className={`absolute bottom-3 right-3 w-11 h-11 rounded-full bg-[#1db954] text-black flex items-center justify-center shadow-xl transition-all ${
-                                    isThisPlaying ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0'
-                                }`}
-                            >
-                                {isThisPlaying ? <FiPause className="w-5 h-5 fill-current" /> : <FiPlay className="w-5 h-5 fill-current ml-0.5" />}
-                            </span>
-                        </div>
-                        <div className="min-w-0">
-                            <p className={`font-display font-bold text-sm truncate ${isThisPlaying ? 'text-[#1db954]' : 'text-ink'}`}>
-                                {post.songTitle || 'Untitled Track'}
-                            </p>
-                            <p className="text-xs text-muted truncate mt-0.5">@{post.User?.username} · Play Track</p>
-                        </div>
-                    </div>
-                ) : isTweet ? (
+                {isTweet ? (
                     <div className="p-5 flex-1 flex flex-col justify-between gap-4 bg-gradient-to-br from-surface via-surface to-[#1d9bf0]/5">
                         <div className="space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
@@ -412,7 +377,6 @@ export default function Explore() {
     const liveParty = parties[0] || null;
     const spotlightUrl = getMediaUrl(spotlightPost?.mediaUrl);
     const spotlightIsVideo = spotlightPost?.mediaType === 'video' || spotlightPost?.category === 'video';
-    const spotlightIsAudio = spotlightPost?.mediaType === 'audio' || spotlightPost?.category === 'music';
 
     return (
         <div className={`relative min-h-screen bg-gradient-to-b ${currentTopic.wash} transition-colors duration-500`}>
@@ -531,9 +495,7 @@ export default function Explore() {
                 {spotlightPost && !activeTag && (
                     <section className="rounded-[32px] overflow-hidden border-2 border-line bg-[#111017] text-white card-shadow grid lg:grid-cols-12 min-h-[290px]">
                         <div className="lg:col-span-7 relative min-h-[230px] bg-black overflow-hidden">
-                            {spotlightIsAudio ? (
-                                <AlbumCover track={spotlightPost} showLabel className="w-full h-full min-h-[230px]" />
-                            ) : spotlightIsVideo && spotlightUrl ? (
+                            {spotlightIsVideo && spotlightUrl ? (
                                 <ReelHoverPreview url={spotlightUrl} className="w-full h-full object-cover" />
                             ) : spotlightUrl ? (
                                 <img src={spotlightUrl} alt={spotlightPost.caption || 'Featured'} className="w-full h-full object-cover" />
@@ -549,7 +511,7 @@ export default function Explore() {
                                     <FiZap className="w-3 h-3 fill-white" /> Featured Right Now
                                 </span>
                                 <h2 className="font-display text-2xl sm:text-3xl font-black leading-tight line-clamp-3">
-                                    {spotlightPost.songTitle || spotlightPost.caption || 'Spotlight Creation'}
+                                    {spotlightPost.caption || 'Spotlight Creation'}
                                 </h2>
                                 <div className="flex items-center gap-2.5 text-sm text-white/75">
                                     <Avatar src={spotlightPost.User?.profilePic} name={spotlightPost.User?.username} size="xs" />
@@ -567,8 +529,8 @@ export default function Explore() {
                                     onClick={() => openSmart(spotlightPost)}
                                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-[#111017] hover:scale-105 text-sm font-extrabold transition"
                                 >
-                                    {spotlightIsAudio ? <FiPlay className="w-4 h-4 fill-current" /> : spotlightIsVideo ? <FiPlay className="w-4 h-4 fill-current" /> : <FiArrowRight className="w-4 h-4" />}
-                                    {spotlightIsAudio ? 'Play Track' : spotlightIsVideo ? 'Watch in Reels' : spotlightPost.category === 'blog' ? 'Open Thread' : 'View Visual'}
+                                    {spotlightIsVideo ? <FiPlay className="w-4 h-4 fill-current" /> : <FiArrowRight className="w-4 h-4" />}
+                                    {spotlightIsVideo ? 'Watch in Reels' : spotlightPost.category === 'blog' ? 'Open Thread' : 'View Visual'}
                                 </button>
                                 {liveParty && (
                                     <Link
@@ -620,27 +582,20 @@ export default function Explore() {
                         </div>
                     </button>
 
-                    <button
-                        type="button"
-                        onClick={() => topTrack && openSmart(topTrack)}
-                        className="group rounded-2xl bg-surface border-2 border-line hover:border-[#1db954]/60 p-4 flex items-center gap-3.5 text-left card-shadow transition"
+                    <Link
+                        to="/ai"
+                        className="group rounded-2xl bg-surface border-2 border-line hover:border-plum/60 p-4 flex items-center gap-3.5 card-shadow transition"
                     >
-                        {topTrack ? (
-                            <AlbumCover track={topTrack} compact className="w-11 h-11 rounded-xl shrink-0" />
-                        ) : (
-                            <div className="w-11 h-11 rounded-xl bg-[#1db954]/15 text-[#1db954] flex items-center justify-center shrink-0">
-                                <FiMusic className="w-5 h-5" />
-                            </div>
-                        )}
+                        <div className="w-11 h-11 rounded-xl bg-plum-soft text-plum flex items-center justify-center shrink-0">
+                            <FiCpu className="w-5 h-5" />
+                        </div>
                         <div className="min-w-0 flex-1">
-                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#15803d] dark:text-[#1db954]">
-                                {topTrack && music?.currentTrack?.id === topTrack.id && music?.isPlaying ? 'Now Playing' : 'Track of the Day'}
-                            </p>
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-plum">Bittu AI Lab</p>
                             <p className="text-sm font-bold text-ink truncate mt-0.5">
-                                {topTrack ? topTrack.songTitle : 'Open Music Studio'}
+                                Draft tweets, hooks &amp; ideas
                             </p>
                         </div>
-                    </button>
+                    </Link>
                 </section>
 
                 {/* 3. MOOD, FORMAT & LIVE HASHTAG CHIPS */}
@@ -756,7 +711,6 @@ export default function Explore() {
                                         <div className="grid grid-cols-3 gap-2">
                                             {creator.samples.map((s) => {
                                                 const u = getMediaUrl(s.mediaUrl);
-                                                const isAudio = s.mediaType === 'audio' || s.category === 'music';
                                                 const isVid = s.mediaType === 'video' || s.category === 'video';
                                                 return (
                                                     <button
@@ -765,9 +719,7 @@ export default function Explore() {
                                                         onClick={() => openSmart(s)}
                                                         className="aspect-square rounded-xl overflow-hidden bg-subtle border border-line relative"
                                                     >
-                                                        {isAudio ? (
-                                                            <AlbumCover track={s} compact className="w-full h-full" />
-                                                        ) : u && isVid ? (
+                                                        {u && isVid ? (
                                                             <video src={u} muted preload="metadata" className="w-full h-full object-cover" />
                                                         ) : u ? (
                                                             <img src={u} alt="" className="w-full h-full object-cover" />

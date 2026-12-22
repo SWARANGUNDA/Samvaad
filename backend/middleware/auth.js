@@ -32,7 +32,7 @@ const authenticateToken = async (req, res, next) => {
 
         const decoded = jwt.verify(token, getJwtSecret());
         const user = await User.findByPk(decoded.id, {
-            attributes: ['id', 'username', 'profilePic', 'fullname', 'isPrivate', 'tokenVersion']
+            attributes: ['id', 'username', 'profilePic', 'fullname', 'isPrivate', 'isAdmin', 'tokenVersion']
         });
 
         if (!user) {
@@ -48,7 +48,8 @@ const authenticateToken = async (req, res, next) => {
             username: user.username,
             profilePic: user.profilePic,
             fullname: user.fullname,
-            isPrivate: user.isPrivate
+            isPrivate: user.isPrivate,
+            isAdmin: Boolean(user.isAdmin)
         };
         next();
     } catch (err) {

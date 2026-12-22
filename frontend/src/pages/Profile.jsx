@@ -6,14 +6,11 @@ import {
     FiLock,
     FiZap,
     FiStar,
-    FiMusic,
     FiPlay,
-    FiPause,
     FiGrid
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatCount } from '../config/api';
 import { useAuth } from '../context/AuthContext';
-import { useMusic, getAlbumGradient } from '../context/MusicContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/ui/Avatar';
 import Button from '../components/ui/Button';
@@ -74,7 +71,6 @@ function ConnectionsModal({ userId, type, onClose }) {
 export default function Profile() {
     const { userId } = useParams();
     const { user: currentUser } = useAuth();
-    const music = useMusic();
     const navigate = useNavigate();
     const toast = useToast();
 
@@ -154,7 +150,6 @@ export default function Profile() {
         ['all', 'All Works'],
         ['post', 'Visuals'],
         ['video', 'Cinema'],
-        ['music', 'Tracks'],
         ['blog', 'Tweets & Blogs'],
         ...(isOwn ? [['vault', 'Vault']] : [])
     ];
@@ -295,29 +290,17 @@ export default function Profile() {
                     {displayed.map((post) => {
                         const url = getMediaUrl(post.mediaUrl);
                         const isVideo = post.mediaType === 'video' || post.category === 'video';
-                        const isAudio = post.mediaType === 'audio' || post.category === 'music';
                         const isBlog = post.category === 'blog' && !url;
-                        const audioQueue = displayed.filter((p) => p.mediaType === 'audio' || p.category === 'music');
-                        const isCurrentTrack = isAudio && music?.currentTrack?.id === post.id;
-                        const isThisPlaying = isCurrentTrack && music?.isPlaying;
-
-                        const handleClick = () => {
-                            if (isAudio && url) {
-                                music?.playTrack(post, audioQueue);
-                            } else {
-                                setSelectedPost(post);
-                            }
-                        };
 
                         return (
                             <div
                                 key={post.id}
                                 role="button"
                                 tabIndex={0}
-                                onClick={handleClick}
-                                onKeyDown={(e) => e.key === 'Enter' && handleClick()}
+                                onClick={() => setSelectedPost(post)}
+                                onKeyDown={(e) => e.key === 'Enter' && setSelectedPost(post)}
                                 className={`group break-inside-avoid w-full rounded-[26px] overflow-hidden border-2 text-left card-shadow transition hover:-translate-y-1 cursor-pointer ${
-                                    isBlog ? 'bg-surface text-ink border-line p-5' : isAudio ? 'bg-surface text-ink border-line hover:border-[#1db954]/60 p-3.5' : 'bg-surface border-line text-ink'
+                                    isBlog ? 'bg-surface text-ink border-line p-5' : 'bg-surface border-line text-ink'
                                 }`}
                             >
                                 {isBlog ? (
@@ -329,27 +312,6 @@ export default function Profile() {
                                             </span>
                                         </div>
                                         <p className="text-sm text-ink leading-relaxed line-clamp-6 whitespace-pre-wrap">{post.caption}</p>
-                                    </div>
-                                ) : isAudio ? (
-                                    <div className="space-y-3">
-                                        <div className={`relative aspect-square rounded-2xl bg-gradient-to-br ${getAlbumGradient(post.id)} flex items-center justify-center shadow-md`}>
-                                            <FiMusic className="w-12 h-12 text-white/85" />
-                                            <span
-                                                className={`absolute bottom-3 right-3 w-11 h-11 rounded-full bg-[#1db954] text-black flex items-center justify-center shadow-xl transition-all ${
-                                                    isThisPlaying
-                                                        ? 'opacity-100 translate-y-0'
-                                                        : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0'
-                                                }`}
-                                            >
-                                                {isThisPlaying ? <FiPause className="w-5 h-5 fill-current" /> : <FiPlay className="w-5 h-5 fill-current ml-0.5" />}
-                                            </span>
-                                        </div>
-                                        <div className="min-w-0">
-                                            <p className={`font-display font-bold text-sm truncate ${isCurrentTrack ? 'text-[#1db954]' : 'text-ink'}`}>
-                                                {post.songTitle || 'Untitled Track'}
-                                            </p>
-                                            <p className="text-xs text-muted truncate mt-0.5">{post.caption || 'Single'}</p>
-                                        </div>
                                     </div>
                                 ) : (
                                     <>
@@ -370,23 +332,9 @@ export default function Profile() {
                                         {post.caption && <p className="px-4 pt-3 text-sm font-medium text-ink line-clamp-2">{post.caption}</p>}
                                     </>
                                 )}
-                                <div className={`flex items-center justify-between gap-3 text-xs font-bold ${isAudio ? 'mt-3 pt-2.5 border-t border-line/70 text-muted' : isBlog ? 'mt-3 pt-2.5 border-t border-line/70 text-muted' : 'px-4 py-3 opacity-80'}`}>
-                                    <span className="inline-flex items-center gap-3">
-                                        <span className="inline-flex items-center gap-1"><FiZap className="w-3.5 h-3.5" /> {formatCount(post.likesCount)}</span>
-                                        <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3.5 h-3.5" /> {formatCount(post.commentsCount)}</span>
-                                    </span>
-                                    {isAudio && (
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setSelectedPost(post);
-                                            }}
-                                            className="text-[11px] font-bold hover:text-ink transition"
-                                        >
-                                            Details
-                                        </button>
-                                    )}
+                                <div className={`flex items-center gap-3 text-xs font-bold ${isBlog ? 'mt-3 pt-2.5 border-t border-line/70 text-muted' : 'px-4 py-3 opacity-80'}`}>
+                                    <span className="inline-flex items-center gap-1"><FiZap className="w-3.5 h-3.5" /> {formatCount(post.likesCount)}</span>
+                                    <span className="inline-flex items-center gap-1"><FiMessageSquare className="w-3.5 h-3.5" /> {formatCount(post.commentsCount)}</span>
                                 </div>
                             </div>
                         );

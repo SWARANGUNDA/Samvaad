@@ -27,6 +27,7 @@ const User = sequelize.define('User', {
     followersCount: { type: DataTypes.INTEGER, defaultValue: 0 },
     followingCount: { type: DataTypes.INTEGER, defaultValue: 0 },
     isPrivate: { type: DataTypes.BOOLEAN, defaultValue: false },
+    isAdmin: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
     tokenVersion: { type: DataTypes.INTEGER, defaultValue: 0, allowNull: false }
 });
 

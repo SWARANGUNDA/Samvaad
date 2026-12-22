@@ -1,4 +1,5 @@
 const express = require('express');
+const { Op } = require('sequelize');
 const router = express.Router();
 
 const { User, Post, Like, Comment, SavedPost } = require('../models');
@@ -8,6 +9,10 @@ const { asyncHandler } = require('../middleware/errorHandler');
 const POST_USER_INCLUDE = {
     model: Post,
     required: true,
+    where: {
+        category: { [Op.ne]: 'music' },
+        mediaType: { [Op.ne]: 'audio' }
+    },
     include: [{
         model: User,
         attributes: ['id', 'username', 'fullname', 'profilePic']

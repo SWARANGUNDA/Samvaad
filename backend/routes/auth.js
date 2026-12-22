@@ -33,6 +33,7 @@ function sanitizeUser(user) {
         followersCount: user.followersCount || 0,
         followingCount: user.followingCount || 0,
         isPrivate: Boolean(user.isPrivate),
+        isAdmin: Boolean(user.isAdmin),
         createdAt: user.createdAt
     };
 }

@@ -73,6 +73,7 @@ router.get('/', authenticateToken, asyncHandler(async (req, res) => {
     } else if (scope === 'discover') {
         whereClause.userId = { [Op.notIn]: [...followingSet] };
     }
+    const requestingMusic = category === 'Music' || category === 'music' || mediaType === 'audio';
     if (category && category !== 'For You' && category !== 'All') {
         const categoryMap = {
             Videos: 'video',
@@ -93,6 +94,16 @@ router.get('/', authenticateToken, asyncHandler(async (req, res) => {
 
     if (mediaType && ['image', 'video', 'audio'].includes(mediaType)) {
         whereClause.mediaType = mediaType;
+    }
+
+    // Strictly isolate music tracks to the dedicated /music catalog
+    if (!requestingMusic) {
+        if (!whereClause.category) {
+            whereClause.category = { [Op.ne]: 'music' };
+        }
+        if (!whereClause.mediaType) {
+            whereClause.mediaType = { [Op.ne]: 'audio' };
+        }
     }
 
     const order = sort === 'popular'
@@ -168,6 +179,12 @@ router.post(
         try {
             const { caption = '', category = 'post', songTitle } = req.body;
             const file = req.files && req.files.length > 0 ? req.files[0] : null;
+            const isMusicUpload = category === 'music' || Boolean(file?.mimetype?.startsWith('audio'));
+
+            if (isMusicUpload && !req.user.isAdmin) {
+                await transaction.rollback();
+                return res.status(403).json({ error: 'Only admins can upload music tracks' });
+            }
 
             if (category !== 'blog' && !file) {
                 await transaction.rollback();
@@ -229,7 +246,10 @@ router.put('/:id', authenticateToken, createPostValidation, asyncHandler(async (
         include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'] }]
     });
     if (!post) return res.status(404).json({ error: 'Post not found' });
-    if (post.userId !== req.user.id) return res.status(403).json({ error: 'You can only edit your own posts' });
+    const isMusic = post.category === 'music' || post.mediaType === 'audio';
+    if (isMusic ? !req.user.isAdmin : post.userId !== req.user.id) {
+        return res.status(403).json({ error: isMusic ? 'Only admins can edit music tracks' : 'You can only edit your own posts' });
+    }
 
     const { caption, songTitle } = req.body;
     const updates = {};
@@ -250,9 +270,10 @@ router.delete('/:id', authenticateToken, asyncHandler(async (req, res) => {
             await transaction.rollback();
             return res.status(404).json({ error: 'Post not found' });
         }
-        if (post.userId !== req.user.id) {
+        const isMusic = post.category === 'music' || post.mediaType === 'audio';
+        if (isMusic ? !req.user.isAdmin : post.userId !== req.user.id) {
             await transaction.rollback();
-            return res.status(403).json({ error: 'You can only delete your own posts' });
+            return res.status(403).json({ error: isMusic ? 'Only admins can delete music tracks' : 'You can only delete your own posts' });
         }
 
         await post.destroy({ transaction });
@@ -285,7 +306,11 @@ router.get('/user/:userId', authenticateToken, asyncHandler(async (req, res) => 
     }
 
     const posts = await Post.findAll({
-        where: { userId: targetUserId },
+        where: {
+            userId: targetUserId,
+            category: { [Op.ne]: 'music' },
+            mediaType: { [Op.ne]: 'audio' }
+        },
         include: [{ model: User, attributes: ['id', 'username', 'fullname', 'profilePic', 'isPrivate'] }],
         order: [['createdAt', 'DESC']]
     });

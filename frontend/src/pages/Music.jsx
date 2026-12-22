@@ -21,6 +21,7 @@ import {
     FiUploadCloud
 } from 'react-icons/fi';
 import { apiFetch, formatCount } from '../config/api';
+import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useToast } from '../context/ToastContext';
 import AlbumCover from '../components/AlbumCover';
@@ -51,6 +52,8 @@ function EqualizerBars() {
 }
 
 export default function Music() {
+    const { user } = useAuth();
+    const isAdmin = Boolean(user?.isAdmin);
     const music = useMusic();
     const toast = useToast();
     const navigate = useNavigate();
@@ -499,16 +502,19 @@ export default function Music() {
                             )}
                         </div>
 
-                        {/* Upload Track + Right Panel toggle */}
+                        {/* Admin-Only Upload Track + Right Panel toggle */}
                         <div className="flex items-center gap-2 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setUploadOpen(true)}
-                                className="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-full bg-subtle dark:bg-[#1f1f1f] hover:border-[#1db954] border border-line dark:border-white/10 text-ink text-xs font-bold transition"
-                            >
-                                <FiUploadCloud className="w-4 h-4 text-[#15803d] dark:text-[#1db954]" />
-                                <span className="hidden sm:inline">Upload</span>
-                            </button>
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={() => setUploadOpen(true)}
+                                    title="Admin: Upload music to Samvaad catalog"
+                                    className="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-full bg-[#1db954] hover:bg-[#1ed760] text-black text-xs font-extrabold transition"
+                                >
+                                    <FiUploadCloud className="w-4 h-4" />
+                                    <span className="hidden sm:inline">Upload Track</span>
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => music?.setRightPanelOpen((v) => !v)}
@@ -901,9 +907,9 @@ export default function Music() {
                                         <EmptyState
                                             icon={<FiMusic />}
                                             title={`No ${homeFilter.toLowerCase()} yet`}
-                                            description="Upload audio or create a playlist to fill this shelf."
-                                            actionLabel="Upload Track"
-                                            onAction={() => setUploadOpen(true)}
+                                            description={isAdmin ? 'Upload audio to populate this shelf.' : 'New tracks added by Samvaad Music will appear here.'}
+                                            actionLabel={isAdmin ? 'Upload Track' : undefined}
+                                            onAction={isAdmin ? () => setUploadOpen(true) : undefined}
                                         />
                                     ) : (
                                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3.5">
@@ -1016,7 +1022,7 @@ export default function Music() {
             </div>
 
             {/* Modals & Drawers */}
-            {uploadOpen && (
+            {uploadOpen && isAdmin && (
                 <CreatePostModal
                     defaultCategory="music"
                     onClose={() => setUploadOpen(false)}

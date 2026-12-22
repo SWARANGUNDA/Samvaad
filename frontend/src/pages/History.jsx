@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FiHeart, FiMessageCircle, FiBookmark, FiMusic, FiFileText, FiPlay } from 'react-icons/fi';
+import { FiHeart, FiMessageCircle, FiBookmark, FiFileText, FiPlay } from 'react-icons/fi';
 import { apiFetch, getMediaUrl, formatRelativeTime } from '../config/api';
 import Avatar from '../components/ui/Avatar';
 import { Spinner, EmptyState } from '../components/ui/Feedback';
@@ -80,7 +80,6 @@ export default function History() {
                     {items.map((post) => {
                         const url = getMediaUrl(post.mediaUrl);
                         const isVideo = post.mediaType === 'video' || post.category === 'video';
-                        const isAudio = post.mediaType === 'audio' || post.category === 'music';
                         const isBlog = post.category === 'blog' && !url;
                         const ts = post.likedAt || post.commentedAt || post.savedAt;
 
@@ -93,8 +92,6 @@ export default function History() {
                                 <div className="w-20 h-20 rounded-xl overflow-hidden bg-subtle shrink-0 flex items-center justify-center relative">
                                     {isBlog ? (
                                         <FiFileText className="w-6 h-6 text-accent" />
-                                    ) : isAudio ? (
-                                        <FiMusic className="w-6 h-6 text-accent" />
                                     ) : isVideo && url ? (
                                         <>
                                             <video src={url} muted preload="metadata" className="w-full h-full object-cover" />

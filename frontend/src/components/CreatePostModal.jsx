@@ -17,10 +17,13 @@ const CATEGORIES = [
 
 export function CreatePostForm({ onSuccess, onCancel, defaultCategory = 'post' }) {
     const { user } = useAuth();
+    const isAdmin = Boolean(user?.isAdmin);
     const toast = useToast();
     const inputRef = useRef(null);
 
-    const [category, setCategory] = useState(defaultCategory);
+    const visibleCategories = isAdmin ? CATEGORIES : CATEGORIES.filter((c) => c.key !== 'music');
+    const safeDefault = defaultCategory === 'music' && !isAdmin ? 'post' : defaultCategory;
+    const [category, setCategory] = useState(safeDefault);
     const [file, setFile] = useState(null);
     const [previewUrl, setPreviewUrl] = useState('');
     const [caption, setCaption] = useState('');
@@ -39,13 +42,17 @@ export function CreatePostForm({ onSuccess, onCancel, defaultCategory = 'post' }
         return () => URL.revokeObjectURL(url);
     }, [file]);
 
-    const currentCat = CATEGORIES.find((c) => c.key === category) || CATEGORIES[0];
+    const currentCat = visibleCategories.find((c) => c.key === category) || visibleCategories[0];
 
     const pickFile = (selected) => {
         if (!selected) return;
+        if (selected.type.startsWith('audio') && !isAdmin) {
+            toast.error('Only admins can upload music tracks.');
+            return;
+        }
         setFile(selected);
         if (selected.type.startsWith('video')) setCategory('video');
-        else if (selected.type.startsWith('audio')) setCategory('music');
+        else if (selected.type.startsWith('audio') && isAdmin) setCategory('music');
     };
 
     const handleDrop = (e) => {
@@ -94,8 +101,8 @@ export function CreatePostForm({ onSuccess, onCancel, defaultCategory = 'post' }
         <>
             <form onSubmit={handleSubmit} className="space-y-5">
                 {/* Category Tabs */}
-                <div className="grid grid-cols-4 gap-2 p-1 rounded-2xl bg-subtle">
-                    {CATEGORIES.map((cat) => {
+                <div className={`grid ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'} gap-2 p-1 rounded-2xl bg-subtle`}>
+                    {visibleCategories.map((cat) => {
                         const Icon = cat.icon;
                         return (
                             <button
@@ -255,15 +262,18 @@ export function CreatePostForm({ onSuccess, onCancel, defaultCategory = 'post' }
 }
 
 export default function CreatePostModal({ onClose, onCreated, defaultCategory = 'post' }) {
+    const { user } = useAuth();
+    const isAdmin = Boolean(user?.isAdmin);
+    const safeDefault = defaultCategory === 'music' && !isAdmin ? 'post' : defaultCategory;
     return (
         <Modal
             open
             onClose={onClose}
-            title={defaultCategory === 'music' ? 'Upload a track' : 'Create new post'}
-            subtitle={defaultCategory === 'music' ? 'Add a song or audio clip to Samvaad Music' : 'Share a photo, reel, audio track, or tweet / blog'}
+            title={safeDefault === 'music' ? 'Upload a track (Admin)' : 'Create new post'}
+            subtitle={safeDefault === 'music' ? 'Add a song or audio clip to the Samvaad Music catalog' : 'Share a photo, reel, or tweet / blog'}
             maxWidth="max-w-xl"
         >
-            <CreatePostForm onSuccess={onCreated} onCancel={onClose} defaultCategory={defaultCategory} />
+            <CreatePostForm onSuccess={onCreated} onCancel={onClose} defaultCategory={safeDefault} />
         </Modal>
     );
 }
