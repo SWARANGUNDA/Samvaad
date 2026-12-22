@@ -25,6 +25,7 @@ const Parties = lazy(() => import('./pages/Parties'));
 const PartyRoom = lazy(() => import('./pages/PartyRoom'));
 const Music = lazy(() => import('./pages/Music'));
 const Videos = lazy(() => import('./pages/Videos'));
+const Browser = lazy(() => import('./pages/Browser'));
 const Tweets = lazy(() => import('./pages/Tweets'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Notifications = lazy(() => import('./pages/Notifications'));
@@ -76,6 +77,7 @@ export default function App() {
                                             <Route path="/explore" element={<Navigate to="/" replace />} />
                                             <Route path="/reels" element={<ProtectedRoute><FullView mode="reels" /></ProtectedRoute>} />
                                             <Route path="/videos" element={<ProtectedLayout><Videos /></ProtectedLayout>} />
+                                            <Route path="/browse" element={<ProtectedLayout><Browser /></ProtectedLayout>} />
                                             <Route path="/music" element={<ProtectedLayout><Music /></ProtectedLayout>} />
                                             <Route path="/tweets" element={<ProtectedLayout><Tweets /></ProtectedLayout>} />
                                             <Route path="/parties" element={<ProtectedLayout><Parties /></ProtectedLayout>} />

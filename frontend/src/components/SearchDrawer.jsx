@@ -34,6 +34,7 @@ const QUICK_JUMPS = [
     { label: 'Tweets', to: '/tweets', icon: FiFeather, color: 'text-[#1d9bf0]' },
     { label: 'Parties', to: '/parties', icon: FiRadio, color: 'text-accent' },
     { label: 'Rooms', to: '/messages', icon: FiMessageSquare, color: 'text-teal' },
+    { label: 'Browser', to: '/browse', icon: FiGlobe, color: 'text-teal' },
     { label: 'AI Lab', to: '/ai', icon: FiCpu, color: 'text-plum' },
     { label: 'Pulse', to: '/analytics', icon: FiBarChart2, color: 'text-plum' }
 ];
