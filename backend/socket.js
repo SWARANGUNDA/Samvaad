@@ -13,6 +13,41 @@ let io;
 const partyRoomsState = new Map();
 // Track active socket count per user so closing one tab keeps them online
 const userSocketCounts = new Map();
+// Active 1-on-1 WebRTC calls
+const activeCalls = new Map(); // callId -> { callId, callerId, calleeId, callType, conversationId, startedAt, answeredAt }
+const userActiveCall = new Map(); // userId -> callId
+
+function clearCallRecord(call) {
+    if (!call) return;
+    activeCalls.delete(call.callId);
+    if (userActiveCall.get(call.callerId) === call.callId) userActiveCall.delete(call.callerId);
+    if (userActiveCall.get(call.calleeId) === call.callId) userActiveCall.delete(call.calleeId);
+}
+
+async function emitAndLogCall(chatService, ioRef, call, status, durationSec = 0) {
+    try {
+        const { message: fullMessage, conversation } = await chatService.sendMessage({
+            senderId: call.callerId,
+            receiverId: call.calleeId,
+            conversationId: call.conversationId || null,
+            text: null,
+            attachments: [{
+                type: 'call',
+                callType: call.callType,
+                status,
+                durationSec
+            }],
+            allowCallAttachment: true
+        });
+        if (ioRef) {
+            ioRef.to(`user_${call.callerId}`).emit('message:new', fullMessage);
+            ioRef.to(`user_${call.calleeId}`).emit('message:new', fullMessage);
+            ioRef.to(`conversation_${conversation.id}`).emit('message:new', fullMessage);
+        }
+    } catch (err) {
+        logger.warn(`Failed to log call message: ${err.message}`);
+    }
+}
 
 function ensurePartyState(code) {
     const key = String(code || '').toUpperCase();
@@ -360,6 +395,134 @@ const initSocket = async (server) => {
             });
         });
 
+        // ===== 1-ON-1 WEBRTC AUDIO / VIDEO CALL SIGNALING =====
+        socket.on('call:offer', async (payload = {}, ack) => {
+            try {
+                const targetId = Number(payload.targetUserId);
+                const callType = payload.callType === 'video' ? 'video' : 'audio';
+                const convId = payload.conversationId ? Number(payload.conversationId) : null;
+                const offer = payload.offer;
+
+                if (!Number.isInteger(targetId) || targetId === socket.user.id || !offer) {
+                    if (typeof ack === 'function') ack({ error: 'Invalid call request' });
+                    return;
+                }
+
+                if (userActiveCall.has(socket.user.id)) {
+                    if (typeof ack === 'function') ack({ error: 'You are already in a call' });
+                    return;
+                }
+
+                if (!userSocketCounts.has(targetId)) {
+                    await emitAndLogCall(chatService, io, {
+                        callerId: socket.user.id,
+                        calleeId: targetId,
+                        callType,
+                        conversationId: convId
+                    }, 'offline', 0);
+                    if (typeof ack === 'function') ack({ error: 'User is offline right now', offline: true });
+                    return;
+                }
+
+                if (userActiveCall.has(targetId)) {
+                    socket.emit('call:busy', { targetUserId: targetId });
+                    if (typeof ack === 'function') ack({ error: 'User is currently on another call', busy: true });
+                    return;
+                }
+
+                const callId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                const call = {
+                    callId,
+                    callerId: socket.user.id,
+                    calleeId: targetId,
+                    callType,
+                    conversationId: convId,
+                    startedAt: Date.now(),
+                    answeredAt: null
+                };
+                activeCalls.set(callId, call);
+                userActiveCall.set(socket.user.id, callId);
+                userActiveCall.set(targetId, callId);
+
+                io.to(`user_${targetId}`).emit('call:incoming', {
+                    callId,
+                    callType,
+                    conversationId: convId,
+                    offer,
+                    caller: socket.user
+                });
+
+                if (typeof ack === 'function') ack({ status: 'ok', callId });
+            } catch (err) {
+                logger.warn(`Socket call:offer error: ${err.message}`);
+                if (typeof ack === 'function') ack({ error: 'Could not place call' });
+            }
+        });
+
+        socket.on('call:answer', (payload = {}) => {
+            const call = activeCalls.get(payload.callId);
+            if (!call || call.calleeId !== socket.user.id || !payload.answer) return;
+            call.answeredAt = Date.now();
+            io.to(`user_${call.callerId}`).emit('call:answered', {
+                callId: call.callId,
+                answer: payload.answer
+            });
+        });
+
+        socket.on('call:ice-candidate', (payload = {}) => {
+            const call = activeCalls.get(payload.callId);
+            if (!call || !payload.candidate) return;
+            const peerId = socket.user.id === call.callerId
+                ? call.calleeId
+                : socket.user.id === call.calleeId
+                    ? call.callerId
+                    : null;
+            if (!peerId) return;
+            io.to(`user_${peerId}`).emit('call:ice-candidate', {
+                callId: call.callId,
+                candidate: payload.candidate
+            });
+        });
+
+        socket.on('call:media-state', (payload = {}) => {
+            const call = activeCalls.get(payload.callId);
+            if (!call) return;
+            const peerId = socket.user.id === call.callerId
+                ? call.calleeId
+                : socket.user.id === call.calleeId
+                    ? call.callerId
+                    : null;
+            if (!peerId) return;
+            io.to(`user_${peerId}`).emit('call:media-state', {
+                callId: call.callId,
+                cameraOff: Boolean(payload.cameraOff),
+                muted: Boolean(payload.muted)
+            });
+        });
+
+        socket.on('call:reject', async (payload = {}) => {
+            const call = activeCalls.get(payload.callId);
+            if (!call) return;
+            if (socket.user.id !== call.callerId && socket.user.id !== call.calleeId) return;
+            clearCallRecord(call);
+            const reason = payload.reason || 'declined';
+            io.to(`user_${call.callerId}`).emit('call:ended', { callId: call.callId, reason });
+            io.to(`user_${call.calleeId}`).emit('call:ended', { callId: call.callId, reason });
+            await emitAndLogCall(chatService, io, call, reason === 'missed' ? 'missed' : 'declined', 0);
+        });
+
+        socket.on('call:hangup', async (payload = {}) => {
+            const call = activeCalls.get(payload.callId);
+            if (!call) return;
+            if (socket.user.id !== call.callerId && socket.user.id !== call.calleeId) return;
+            clearCallRecord(call);
+            const durationSec = call.answeredAt ? Math.max(1, Math.round((Date.now() - call.answeredAt) / 1000)) : 0;
+            const status = call.answeredAt ? 'completed' : 'missed';
+            io.to(`user_${call.callerId}`).emit('call:ended', { callId: call.callId, reason: 'ended', durationSec });
+            io.to(`user_${call.calleeId}`).emit('call:ended', { callId: call.callId, reason: 'ended', durationSec });
+            await emitAndLogCall(chatService, io, call, status, durationSec);
+        });
+
         socket.on('disconnect', async () => {
             if (socket.data.partyCode) {
                 const state = partyRoomsState.get(socket.data.partyCode);
@@ -372,6 +535,17 @@ const initSocket = async (server) => {
             const nextCount = Math.max(0, (userSocketCounts.get(socket.user.id) || 1) - 1);
             if (nextCount === 0) {
                 userSocketCounts.delete(socket.user.id);
+                const activeCallId = userActiveCall.get(socket.user.id);
+                if (activeCallId) {
+                    const call = activeCalls.get(activeCallId);
+                    if (call) {
+                        clearCallRecord(call);
+                        const durationSec = call.answeredAt ? Math.max(1, Math.round((Date.now() - call.answeredAt) / 1000)) : 0;
+                        const peerId = call.callerId === socket.user.id ? call.calleeId : call.callerId;
+                        io.to(`user_${peerId}`).emit('call:ended', { callId: call.callId, reason: 'disconnected', durationSec });
+                        await emitAndLogCall(chatService, io, call, call.answeredAt ? 'completed' : 'missed', durationSec);
+                    }
+                }
                 try {
                     await PresenceService.setUserOffline(socket.user.id);
                     socket.broadcast.emit('presence:update', { userId: socket.user.id, status: 'offline' });

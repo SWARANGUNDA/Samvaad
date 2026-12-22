@@ -13,13 +13,16 @@ import {
     FiX,
     FiMic,
     FiCornerUpLeft,
-    FiFile
+    FiFile,
+    FiPhone,
+    FiVideo
 } from 'react-icons/fi';
 import { apiFetch, getMediaUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { useSocket, useSocketEvent } from '../context/SocketContext';
+import { useCall } from '../context/CallContext';
 import Avatar from './ui/Avatar';
 import SharedPostPreview from './SharedPostPreview';
 import GroupInfoDrawer from './GroupInfoDrawer';
@@ -33,7 +36,15 @@ function getAttachmentMeta(msg) {
     const list = Array.isArray(msg?.attachments) ? msg.attachments : [];
     const voice = list.find((a) => a && a.type === 'voice') || null;
     const reply = list.find((a) => a && a.type === 'reply') || null;
-    return { voice, reply };
+    const call = list.find((a) => a && a.type === 'call') || null;
+    return { voice, reply, call };
+}
+
+function fmtCallDuration(sec) {
+    if (!sec) return '';
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 function ReadTicks({ status }) {
@@ -53,6 +64,7 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
     const { isDark } = useTheme();
     const toast = useToast();
     const { socket, refreshCounts } = useSocket() || {};
+    const call = useCall();
 
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -401,6 +413,37 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                     </Link>
                 )}
 
+                {!isGroup && peer && (
+                    <div className="flex items-center gap-1 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => call?.startCall({ targetUser: peer, type: 'audio', conversationId: convId })}
+                            title={isOnline ? 'Start audio call' : 'User is offline'}
+                            aria-label="Audio call"
+                            className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
+                                isOnline
+                                    ? 'text-teal hover:bg-teal-soft'
+                                    : 'text-muted/60 hover:bg-subtle'
+                            }`}
+                        >
+                            <FiPhone className="w-4 h-4" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => call?.startCall({ targetUser: peer, type: 'video', conversationId: convId })}
+                            title={isOnline ? 'Start video call' : 'User is offline'}
+                            aria-label="Video call"
+                            className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
+                                isOnline
+                                    ? 'text-accent hover:bg-accent-soft'
+                                    : 'text-muted/60 hover:bg-subtle'
+                            }`}
+                        >
+                            <FiVideo className="w-4 h-4" />
+                        </button>
+                    </div>
+                )}
+
                 {convId && messages.length > 0 && (
                     <button
                         type="button"
@@ -479,9 +522,41 @@ export default function ChatWindow({ chat, onBack, onConversationCreated, onLeft
                     messages.map((msg) => {
                         const isMine = msg.senderId === user?.id;
                         const mediaUrl = getMediaUrl(msg.mediaUrl);
-                        const { voice, reply } = getAttachmentMeta(msg);
+                        const { voice, reply, call: callLog } = getAttachmentMeta(msg);
                         const isAudioMsg = Boolean(voice) || (mediaUrl && msg.mediaType === 'file' && AUDIO_EXT_RE.test(mediaUrl));
                         const isHighlighted = highlightId === Number(msg.id);
+
+                        if (callLog) {
+                            const isMissed = callLog.status !== 'completed';
+                            return (
+                                <div key={msg.id} className="flex justify-center my-2">
+                                    <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-surface border border-line text-xs font-bold shadow-sm">
+                                        <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                                            isMissed ? 'bg-rose-soft text-danger' : 'bg-teal-soft text-teal'
+                                        }`}>
+                                            {callLog.callType === 'video' ? <FiVideo className="w-3.5 h-3.5" /> : <FiPhone className="w-3.5 h-3.5" />}
+                                        </span>
+                                        <span className="text-ink">
+                                            {isMissed
+                                                ? `${callLog.status === 'declined' ? 'Declined' : 'Missed'} ${callLog.callType} call`
+                                                : `${callLog.callType === 'video' ? 'Video' : 'Audio'} call · ${fmtCallDuration(callLog.durationSec)}`}
+                                        </span>
+                                        <span className="text-[10px] text-muted font-normal">
+                                            {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        </span>
+                                        {!isGroup && peer && (
+                                            <button
+                                                type="button"
+                                                onClick={() => call?.startCall({ targetUser: peer, type: callLog.callType, conversationId: convId })}
+                                                className="text-accent hover:underline ml-1"
+                                            >
+                                                Call back
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        }
 
                         return (
                             <div

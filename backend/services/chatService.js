@@ -161,7 +161,7 @@ class ChatService {
         }
     }
 
-    async sendMessage({ senderId, receiverId, text, mediaUrl, mediaType, conversationId, sharedPostId, clientMessageId, replyToId, attachments }) {
+    async sendMessage({ senderId, receiverId, text, mediaUrl, mediaType, conversationId, sharedPostId, clientMessageId, replyToId, attachments, allowCallAttachment = false }) {
         const transaction = await sequelize.transaction();
         try {
             const sid = Number(senderId);
@@ -226,6 +226,14 @@ class ChatService {
                         safeAttachments.push({
                             type: 'voice',
                             durationSec: Number.isFinite(dur) ? Math.max(0, Math.min(3600, Math.round(dur))) : 0
+                        });
+                    } else if (allowCallAttachment && item && item.type === 'call') {
+                        const dur = Number(item.durationSec);
+                        safeAttachments.push({
+                            type: 'call',
+                            callType: item.callType === 'video' ? 'video' : 'audio',
+                            status: ['completed', 'missed', 'declined', 'offline'].includes(item.status) ? item.status : 'completed',
+                            durationSec: Number.isFinite(dur) ? Math.max(0, Math.min(86400, Math.round(dur))) : 0
                         });
                     }
                 }

@@ -5,7 +5,9 @@ import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { SocketProvider } from './context/SocketContext';
 import { MusicProvider } from './context/MusicContext';
+import { CallProvider } from './context/CallContext';
 import SpotifyPlayerBar from './components/SpotifyPlayerBar';
+import CallOverlay from './components/CallOverlay';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
@@ -58,7 +60,8 @@ export default function App() {
                     <ToastProvider>
                         <SocketProvider>
                             <MusicProvider>
-                                <Router>
+                                <CallProvider>
+                                    <Router>
                                     <Suspense fallback={<PageFallback />}>
                                         <Routes>
                                             {/* Public Auth & Landing */}
@@ -93,8 +96,10 @@ export default function App() {
                                             <Route path="*" element={<NotFound />} />
                                         </Routes>
                                     </Suspense>
-                                    <SpotifyPlayerBar />
-                                </Router>
+                                        <SpotifyPlayerBar />
+                                        <CallOverlay />
+                                    </Router>
+                                </CallProvider>
                             </MusicProvider>
                         </SocketProvider>
                     </ToastProvider>

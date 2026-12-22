@@ -61,10 +61,18 @@ class LeftListService {
 
             directChats = users.map(user => {
                 const convo = directByPeerId.get(user.id);
+                const callAtt = convo && Array.isArray(convo.lastAttachments)
+                    ? convo.lastAttachments.find(a => a && a.type === 'call')
+                    : null;
+                const callLabel = callAtt
+                    ? (callAtt.status === 'completed'
+                        ? (callAtt.callType === 'video' ? 'Video call' : 'Audio call')
+                        : (callAtt.callType === 'video' ? 'Missed video call' : 'Missed audio call'))
+                    : null;
                 const isVoice = convo && Array.isArray(convo.lastAttachments)
                     && convo.lastAttachments.some(a => a && a.type === 'voice');
                 const lastMessage = convo
-                    ? (convo.lastMessageText || (convo.lastSharedPostId ? 'Shared a post' : (isVoice ? 'Voice note' : (convo.lastMediaType === 'image' ? 'Photo' : (convo.lastMediaType === 'video' ? 'Video' : (convo.lastMediaType ? 'Attachment' : null))))))
+                    ? (convo.lastMessageText || callLabel || (convo.lastSharedPostId ? 'Shared a post' : (isVoice ? 'Voice note' : (convo.lastMediaType === 'image' ? 'Photo' : (convo.lastMediaType === 'video' ? 'Video' : (convo.lastMediaType ? 'Attachment' : null))))))
                     : null;
                 return {
                     type: 'direct',
